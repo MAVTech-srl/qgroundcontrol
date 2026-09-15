@@ -35,7 +35,7 @@ DEBIAN_PACKAGE_ALTERNATIVES: dict[str, list[str]] = {
 }
 
 
-def resolve_package_alternatives(packages: list[str]) -> list[str]:
+def resolve_package_alternatives(packages: list[str], *, verbose: bool = True) -> list[str]:
     """Swap each alternative-mapped package to its first available candidate, dropping it if none exist.
 
     apt-get aborts the whole transaction on an unknown package, so a mapped
@@ -65,9 +65,10 @@ def resolve_package_alternatives(packages: list[str]) -> list[str]:
             continue
         alt = next((a for a in DEBIAN_PACKAGE_ALTERNATIVES[pkg] if availability.get(a)), None)
         if alt:
-            print(f"  Package {pkg} not available; using {alt}")
+            if verbose:
+                print(f"  Package {pkg} not available; using {alt}")
             resolved.append(alt)
-        else:
+        elif verbose:
             _c.log_warn(f"Package {pkg} and its alternatives are unavailable; skipping")
     return resolved
 

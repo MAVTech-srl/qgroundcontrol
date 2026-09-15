@@ -21,9 +21,21 @@ on:
         options:
           - Release
           - Debug
+  workflow_call:
+    inputs:
+      concurrency-suffix:
+        description: 'Extra concurrency-group suffix set by callers to avoid colliding with sibling reusable calls'
+        required: false
+        default: ''
+        type: string
+      primary-only:
+        description: 'Build only the primary (linux) APK leg, skipping mac/windows/emulator legs (used by release.yml)'
+        required: false
+        default: false
+        type: boolean
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow_ref }}-${{ github.ref }}-${{ inputs.concurrency-suffix }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
 
 permissions:
@@ -62,6 +74,7 @@ jobs:
         id: build
         env:
           IS_PR: ${{ github.event_name == 'pull_request' && '1' || '0' }}
+          PRIMARY_ONLY: ${{ inputs.primary-only && '1' || '0' }}
         run: python3 .github/scripts/android_matrix.py
 
   build:
@@ -182,7 +195,7 @@ jobs:
 
       - name: Build
         id: build
-        continue-on-error: ${{ matrix.emulator }}
+        continue-on-error: true
         timeout-minutes: 75
         # Disable Gradle daemon on CI — Windows runners hang for 30+ min after BUILD SUCCESSFUL waiting for daemon shutdown.
         env:
@@ -194,19 +207,18 @@ jobs:
           parallel-jobs: ${{ matrix.emulator && '2' || '' }}
           output-file: qgc-build.log
 
-      - name: Retry Build (emulator JSON truncation recovery)
+      - name: Retry Build (known intermittent failures)
         id: build-retry
-        if: ${{ matrix.emulator && steps.build.outcome == 'failure' }}
+        if: ${{ steps.build.outcome == 'failure' }}
         shell: bash
         run: |
           python3 "${GITHUB_WORKSPACE}/.github/scripts/android_build_retry.py" \
             --build-dir "${{ runner.temp }}/build" \
             --build-type "${BUILD_TYPE}"
 
-      # `failure()` is required: build's continue-on-error makes outcome alone insufficient.
-      - name: Annotate emulator build retry failure
-        if: ${{ failure() && matrix.emulator && steps.build.outcome == 'failure' && steps.build-retry.outcome == 'failure' }}
-        run: echo "::error::Android emulator build failed (initial + retry). See logs for the truncation root cause."
+      - name: Annotate Android build retry failure
+        if: ${{ steps.build.outcome == 'failure' && steps.build-retry.outcome == 'failure' }}
+        run: echo "::error::Android build failed after the retry attempt. See qgc-build-retry.log for details."
 
       - name: Upload build log on failure
         if: ${{ failure() && steps.build.outcome == 'failure' }}
@@ -252,7 +264,7 @@ jobs:
         uses: ./.github/actions/android-emulator-test
         with:
           apk-path: ${{ runner.temp }}/build/${{ env.PACKAGE }}.apk
-          package: org.mavlink.qgroundcontrol
+          package: org.mavtech.qgroundcontrol
           android-platform: ${{ steps.setup.outputs.android_platform }}
           qt-version: ${{ steps.setup.outputs.qt_version }}
           ndk-version: ${{ steps.setup.outputs.android_ndk_full_version }}

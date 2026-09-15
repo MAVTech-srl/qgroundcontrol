@@ -40,6 +40,18 @@ def test_detect_truncation_handles_non_utf8_bytes(tmp_path: Path) -> None:
     assert mod.detect_truncation(log) is True
 
 
+def test_detect_gradle_resolution_failure(tmp_path: Path) -> None:
+    log = tmp_path / "build.log"
+    log.write_text("Could not resolve all artifacts for configuration 'classpath'.\n")
+    assert mod.detect_gradle_resolution_failure(log) is True
+
+
+def test_detect_gradle_resolution_failure_ignores_other_errors(tmp_path: Path) -> None:
+    log = tmp_path / "build.log"
+    log.write_text("Execution failed for task ':compileReleaseKotlin'.\n")
+    assert mod.detect_gradle_resolution_failure(log) is False
+
+
 def test_clean_settings_json_removes_file(tmp_path: Path) -> None:
     path = tmp_path / "settings.json"
     path.write_text("{ truncated")
@@ -49,6 +61,22 @@ def test_clean_settings_json_removes_file(tmp_path: Path) -> None:
 
 def test_clean_settings_json_noop_when_missing(tmp_path: Path) -> None:
     mod.clean_settings_json(tmp_path / "absent.json")
+
+
+def test_clean_gradle_resolution_cache_preserves_modules(tmp_path: Path, monkeypatch) -> None:
+    modules_dir = tmp_path / "caches" / "modules-2"
+    metadata = modules_dir / "metadata-2.107"
+    artifacts = modules_dir / "files-2.1"
+    metadata.mkdir(parents=True)
+    artifacts.mkdir(parents=True)
+    (metadata / "negative-cache.bin").write_text("cached missing result")
+    (artifacts / "dependency.jar").write_text("artifact")
+    monkeypatch.setenv("GRADLE_USER_HOME", str(tmp_path))
+
+    mod.clean_gradle_resolution_cache()
+
+    assert not metadata.exists()
+    assert artifacts.exists()
 
 
 def test_main_missing_log_returns_error(tmp_path: Path, capsys) -> None:
@@ -87,6 +115,15 @@ def test_main_truncation_invokes_retry(tmp_path: Path, monkeypatch) -> None:
     assert captured["build_type"] == "Release"
     assert captured["retry_log"] == tmp_path / "qgc-build-retry.log"
     assert not settings.exists()
+
+
+def test_main_gradle_resolution_invokes_retry(tmp_path: Path, monkeypatch) -> None:
+    (tmp_path / "qgc-build.log").write_text(
+        "Could not resolve all artifacts for configuration 'classpath'.\n"
+    )
+    monkeypatch.setattr(mod, "retry_build", lambda *a, **kw: 0)
+    rc = mod.main(["--build-dir", str(tmp_path), "--build-type", "Release"])
+    assert rc == 0
 
 
 def test_main_propagates_retry_exit_code(tmp_path: Path, monkeypatch) -> None:

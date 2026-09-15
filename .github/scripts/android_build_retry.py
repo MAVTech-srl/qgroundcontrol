@@ -8,7 +8,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
+import shutil
 from pathlib import Path
 
 from ci_bootstrap import ensure_tools_dir
@@ -22,6 +24,10 @@ _TRUNCATION_RE = re.compile(
     r"Invalid json file: .*android-QGroundControl-deployment-settings\.json\. "
     r"Reason: unterminated object"
 )
+_GRADLE_RESOLUTION_RE = re.compile(
+    r"Could not resolve all artifacts for configuration|Could not resolve all files for configuration"
+)
+
 
 def detect_truncation(log_path: Path) -> bool:
     """Return True if the build log shows the deployment-settings truncation."""
@@ -30,6 +36,13 @@ def detect_truncation(log_path: Path) -> bool:
             if _TRUNCATION_RE.search(line):
                 return True
     return False
+
+
+def detect_gradle_resolution_failure(log_path: Path) -> bool:
+    """Return True if Gradle could not resolve remote build dependencies."""
+    with log_path.open("r", encoding="utf-8", errors="replace") as fh:
+        return any(_GRADLE_RESOLUTION_RE.search(line) for line in fh)
+
 
 def clean_settings_json(path: Path) -> None:
     """Best-effort: validate JSON for logging, then remove the file."""
@@ -42,6 +55,14 @@ def clean_settings_json(path: Path) -> None:
         pass
     path.unlink(missing_ok=True)
 
+
+def clean_gradle_resolution_cache() -> None:
+    """Clear Gradle's metadata (including cached missing results), not downloaded modules."""
+    gradle_home = Path(os.environ.get("GRADLE_USER_HOME", "~/.gradle")).expanduser()
+    for path in (gradle_home / "caches" / "modules-2").glob("metadata-*"):
+        shutil.rmtree(path, ignore_errors=True)
+
+
 def retry_build(build_dir: Path, build_type: str, retry_log: Path) -> int:
     """Re-run cmake --build with --parallel 1, tee output to retry_log."""
     cmd = [
@@ -51,6 +72,7 @@ def retry_build(build_dir: Path, build_type: str, retry_log: Path) -> int:
         "--parallel", "1",
     ]
     return cmake_helper._run_with_tee(cmd, str(retry_log))
+
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
@@ -79,15 +101,22 @@ def main(argv: list[str] | None = None) -> int:
         gh_error(f"Build failed and '{log_path}' is missing.")
         return 1
 
-    if not detect_truncation(log_path):
+    truncation = detect_truncation(log_path)
+    gradle_resolution = detect_gradle_resolution_failure(log_path)
+    if not truncation and not gradle_resolution:
         gh_error("Initial build failed for a non-retriable reason; skipping retry.")
         return 1
 
-    gh_warning(
-        "Detected truncated android deployment settings JSON. "
-        "Retrying build with --parallel 1."
-    )
-    clean_settings_json(settings_path)
+    if truncation:
+        gh_warning(
+            "Detected truncated android deployment settings JSON. "
+            "Retrying build with --parallel 1."
+        )
+        clean_settings_json(settings_path)
+    else:
+        gh_warning("Detected a Gradle dependency-resolution failure. Retrying the incremental build.")
+        clean_gradle_resolution_cache()
+
     return retry_build(args.build_dir, args.build_type, retry_log)
 
 if __name__ == "__main__":
