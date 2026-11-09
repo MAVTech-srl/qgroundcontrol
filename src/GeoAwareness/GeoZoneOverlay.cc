@@ -9,6 +9,7 @@
 
 #include "GeoZoneOverlay.h"
 #include <mapbox/earcut.hpp>
+#include "clipper.h"
 
 #include <cmath>
 #include <QQuickItem>
@@ -27,11 +28,6 @@
 
 namespace {
 
-bool pointsEqual(const std::array<double, 2>& a, const std::array<double, 2>& b)
-{
-    return a[0] == b[0] && a[1] == b[1];
-}
-
 double mercatorYFromLatitude(double latitudeDeg)
 {
     // Clamp latitude to the valid Web Mercator range to avoid infinities.
@@ -45,6 +41,116 @@ double normalizeDeltaLongitude(double deltaLongitude)
 {
     // Project to the nearest wrapped world copy in [-180, 180].
     return std::remainder(deltaLongitude, 360.0);
+}
+
+// Decimal places kept when normalizing polygons in Mercator space
+constexpr int kClipperPrecision = 8;
+
+// Holes thinner than this (in Mercator radians, roughly one meter) are clipping leftovers along shared zone
+// borders, not real gaps. Drawn as holes they show up as hairline cuts in the zone.
+constexpr double kMinHoleWidth = 2e-7;
+
+// Zone vertices are (longitude in degrees, Mercator Y in radians)
+constexpr double kRadiansPerDegree = M_PI / 180.0;
+
+using Point = std::array<double, 2>;
+using Ring = std::vector<Point>;
+
+double signedArea(const Ring& ring)
+{
+    double sum = 0.0;
+    for (size_t i = 0; i < ring.size(); ++i) {
+        const Point& a = ring[i];
+        const Point& b = ring[(i + 1) % ring.size()];
+        sum += a[0] * b[1] - b[0] * a[1];
+    }
+    return sum / 2.0;
+}
+
+// Resolves self-touching and self-crossing rings (earcut needs simple rings and otherwise produces triangles
+// outside of the polygon) by a NonZero union, the same fill rule used when clipping the zones.
+// Every polygon of the result is returned with its holes.
+struct SimplePolygon {
+    Ring outer;
+    std::vector<Ring> holes;
+};
+
+bool isSliver(const Clipper2Lib::PathD& path)
+{
+    double perimeter = 0.0;
+    for (size_t i = 0; i < path.size(); ++i) {
+        const Clipper2Lib::PointD& a = path[i];
+        const Clipper2Lib::PointD& b = path[(i + 1) % path.size()];
+        perimeter += std::hypot((b.x - a.x) * kRadiansPerDegree, b.y - a.y);
+    }
+
+    // For a thin shape, width is approximately 2 * area / perimeter
+    const double area = std::abs(Clipper2Lib::Area<double>(path)) * kRadiansPerDegree;
+    return perimeter == 0.0 || 2.0 * area / perimeter < kMinHoleWidth;
+}
+
+void collectPolygons(const Clipper2Lib::PolyPathD& node, std::vector<SimplePolygon>& polygons)
+{
+    for (const auto& child : node) {
+        if (child->IsHole()) {
+            continue;
+        }
+
+        SimplePolygon polygon;
+        for (const Clipper2Lib::PointD& point : child->Polygon()) {
+            polygon.outer.push_back({ point.x, point.y });
+        }
+
+        for (const auto& hole : *child) {
+            // Islands inside the hole are polygons of their own, even if the hole itself is dropped
+            collectPolygons(*hole, polygons);
+            if (isSliver(hole->Polygon())) {
+                continue;
+            }
+
+            Ring holeRing;
+            for (const Clipper2Lib::PointD& point : hole->Polygon()) {
+                holeRing.push_back({ point.x, point.y });
+            }
+            if (holeRing.size() >= 3) {
+                polygon.holes.push_back(std::move(holeRing));
+            }
+        }
+
+        if (polygon.outer.size() >= 3) {
+            polygons.push_back(std::move(polygon));
+        }
+    }
+}
+
+std::vector<SimplePolygon> normalizePolygon(const Ring& outer, const std::vector<Ring>& holes)
+{
+    const auto toPath = [](const Ring& ring, bool counterClockwise) {
+        Clipper2Lib::PathD path;
+        path.reserve(ring.size());
+        for (const Point& point : ring) {
+            path.emplace_back(point[0], point[1]);
+        }
+        if ((Clipper2Lib::Area<double>(path) > 0) != counterClockwise) {
+            std::reverse(path.begin(), path.end());
+        }
+        return path;
+    };
+
+    Clipper2Lib::PathsD paths;
+    paths.push_back(toPath(outer, true));
+    for (const Ring& hole : holes) {
+        paths.push_back(toPath(hole, false));
+    }
+
+    Clipper2Lib::ClipperD clipper(kClipperPrecision);
+    clipper.AddSubject(paths);
+    Clipper2Lib::PolyTreeD tree;
+    clipper.Execute(Clipper2Lib::ClipType::Union, Clipper2Lib::FillRule::NonZero, tree);
+
+    std::vector<SimplePolygon> polygons;
+    collectPolygons(tree, polygons);
+    return polygons;
 }
 
 // Pixels per degree of longitude / per radian of Mercator Y at a zoom level
@@ -213,73 +319,95 @@ GeoZoneOverlay::ZoneRenderData GeoZoneOverlay::triangulateZone(const ZoneInput& 
     ZoneRenderData zone;
     zone.color = input.color;
 
-    std::vector<std::vector<std::array<double, 2>>> polygon;
-    polygon.reserve(1 + static_cast<size_t>(input.holeRings.size()));
-
-    std::vector<std::array<double, 2>> flattened;
-
-    auto appendRingPoints = [&polygon, &flattened](const QVector<QGeoCoordinate>& ring) {
-        if (ring.size() < 3) {
-            return;
-        }
-
-        std::vector<std::array<double, 2>> ringPoints;
-        ringPoints.reserve(static_cast<size_t>(ring.size()));
-
-        // Unwrap longitudes so rings crossing the antimeridian stay contiguous
+    // Unwrap longitudes so rings crossing the antimeridian stay contiguous
+    const auto unwrapRing = [](const QVector<QGeoCoordinate>& ring) {
+        Ring points;
+        points.reserve(static_cast<size_t>(ring.size()));
         double previousRawLon = ring.first().longitude();
         double currentUnwrappedLon = previousRawLon;
-        ringPoints.push_back({ currentUnwrappedLon, mercatorYFromLatitude(ring.first().latitude()) });
-
+        points.push_back({ currentUnwrappedLon, mercatorYFromLatitude(ring.first().latitude()) });
         for (int i = 1; i < ring.size(); ++i) {
             const double rawLon = ring[i].longitude();
             currentUnwrappedLon += normalizeDeltaLongitude(rawLon - previousRawLon);
-            ringPoints.push_back({ currentUnwrappedLon, mercatorYFromLatitude(ring[i].latitude()) });
+            points.push_back({ currentUnwrappedLon, mercatorYFromLatitude(ring[i].latitude()) });
             previousRawLon = rawLon;
         }
-
-        while (ringPoints.size() > 1 && pointsEqual(ringPoints.front(), ringPoints.back())) {
-            ringPoints.pop_back();
-        }
-
-        if (ringPoints.size() < 3) {
-            return;
-        }
-
-        polygon.push_back(ringPoints);
-        flattened.insert(flattened.end(), ringPoints.begin(), ringPoints.end());
+        return points;
     };
 
-    appendRingPoints(input.outerRing);
-    if (polygon.empty()) {
+    std::vector<Ring> holeRings;
+    holeRings.reserve(static_cast<size_t>(input.holeRings.size()));
+    for (const QVector<QGeoCoordinate>& holeRing : input.holeRings) {
+        holeRings.push_back(unwrapRing(holeRing));
+    }
+
+    const std::vector<SimplePolygon> polygons = normalizePolygon(unwrapRing(input.outerRing), holeRings);
+    if (polygons.empty()) {
         return zone;
     }
 
-    for (const QVector<QGeoCoordinate>& holeRing : input.holeRings) {
-        appendRingPoints(holeRing);
-    }
+    std::vector<Point> vertices;
+    std::vector<uint32_t> indices;
+    double polygonArea = 0.0;
+    for (const SimplePolygon& polygon : polygons) {
+        std::vector<Ring> rings;
+        rings.push_back(polygon.outer);
+        rings.insert(rings.end(), polygon.holes.begin(), polygon.holes.end());
 
-    std::vector<uint32_t> indices = mapbox::earcut<uint32_t>(polygon);
+        std::vector<uint32_t> polygonIndices = mapbox::earcut<uint32_t>(rings);
+        const uint32_t base = static_cast<uint32_t>(vertices.size());
 
-    if (indices.empty()) {
-        // Hole topology can occasionally be invalid after clipping; render outer shell as fallback.
-        flattened.assign(polygon.front().begin(), polygon.front().end());
-        const uint32_t vertexCount = static_cast<uint32_t>(flattened.size());
-        for (uint32_t i = 1; i + 1 < vertexCount; ++i) {
-            indices.push_back(0);
-            indices.push_back(i);
-            indices.push_back(i + 1);
+        if (polygonIndices.empty()) {
+            // Last resort, render the outer shell only
+            const uint32_t outerCount = static_cast<uint32_t>(polygon.outer.size());
+            for (uint32_t i = 1; i + 1 < outerCount; ++i) {
+                polygonIndices.insert(polygonIndices.end(), { 0, i, i + 1 });
+            }
+            vertices.insert(vertices.end(), polygon.outer.begin(), polygon.outer.end());
+        } else {
+            for (const Ring& ring : rings) {
+                vertices.insert(vertices.end(), ring.begin(), ring.end());
+            }
+        }
+
+        for (const uint32_t index : polygonIndices) {
+            indices.push_back(base + index);
+        }
+
+        polygonArea += std::abs(signedArea(polygon.outer));
+        for (const Ring& hole : polygon.holes) {
+            polygonArea -= std::abs(signedArea(hole));
         }
     }
 
     if (indices.empty()) {
         return zone;
+    }
+
+    // Diagnostic: the triangles must cover exactly the polygon (outer rings minus holes)
+    {
+        double triangleArea = 0.0;
+        for (size_t i = 0; i + 2 < indices.size(); i += 3) {
+            const Point& a = vertices[indices[i]];
+            const Point& b = vertices[indices[i + 1]];
+            const Point& c = vertices[indices[i + 2]];
+            triangleArea += std::abs((b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])) / 2.0;
+        }
+
+        const double relativeError = std::abs(triangleArea - polygonArea) / std::max(polygonArea, 1e-30);
+        if (relativeError > 1e-2) {
+            const QGeoCoordinate& first = input.outerRing.first();
+            qWarning() << "GeoZoneOverlay: bad triangulation, relative area error" << relativeError
+                       << "polygonArea" << polygonArea << "triangleArea" << triangleArea
+                       << "outer" << input.outerRing.size() << "holes" << input.holeRings.size()
+                       << "color" << input.color.name() << "firstVertex(lat,lon)" << first.latitude() << first.longitude();
+        }
     }
 
     zone.minLon = zone.minMercY = std::numeric_limits<double>::max();
     zone.maxLon = zone.maxMercY = std::numeric_limits<double>::lowest();
-    zone.vertices.reserve(static_cast<int>(flattened.size()));
-    for (const std::array<double, 2>& point : flattened) {
+    zone.vertices.reserve(static_cast<int>(vertices.size()));
+    for (const Point& point : vertices) {
         zone.vertices.append(QPointF(point[0], point[1]));
         zone.minLon = std::min(zone.minLon, point[0]);
         zone.maxLon = std::max(zone.maxLon, point[0]);
