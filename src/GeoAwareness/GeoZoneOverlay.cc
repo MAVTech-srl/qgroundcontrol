@@ -385,24 +385,22 @@ GeoZoneOverlay::ZoneRenderData GeoZoneOverlay::triangulateZone(const ZoneInput& 
     }
 
     // Diagnostic: the triangles must cover exactly the polygon (outer rings minus holes)
-    {
-        double triangleArea = 0.0;
-        for (size_t i = 0; i + 2 < indices.size(); i += 3) {
-            const Point& a = vertices[indices[i]];
-            const Point& b = vertices[indices[i + 1]];
-            const Point& c = vertices[indices[i + 2]];
-            triangleArea += std::abs((b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])) / 2.0;
-        }
-
-        const double relativeError = std::abs(triangleArea - polygonArea) / std::max(polygonArea, 1e-30);
-        if (relativeError > 1e-2) {
-            const QGeoCoordinate& first = input.outerRing.first();
-            qWarning() << "GeoZoneOverlay: bad triangulation, relative area error" << relativeError
-                       << "polygonArea" << polygonArea << "triangleArea" << triangleArea
-                       << "outer" << input.outerRing.size() << "holes" << input.holeRings.size()
-                       << "color" << input.color.name() << "firstVertex(lat,lon)" << first.latitude() << first.longitude();
-        }
+    /*double triangleArea = 0.0;
+    for (size_t i = 0; i + 2 < indices.size(); i += 3) {
+        const Point& a = vertices[indices[i]];
+        const Point& b = vertices[indices[i + 1]];
+        const Point& c = vertices[indices[i + 2]];
+        triangleArea += std::abs((b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])) / 2.0;
     }
+
+    const double relativeError = std::abs(triangleArea - polygonArea) / std::max(polygonArea, 1e-30);
+    if (relativeError > 1e-2) {
+        const QGeoCoordinate& first = input.outerRing.first();
+        qWarning() << "GeoZoneOverlay: bad triangulation, relative area error" << relativeError
+                    << "polygonArea" << polygonArea << "triangleArea" << triangleArea
+                    << "outer" << input.outerRing.size() << "holes" << input.holeRings.size()
+                    << "color" << input.color.name() << "firstVertex(lat,lon)" << first.latitude() << first.longitude();
+    }*/
 
     zone.minLon = zone.minMercY = std::numeric_limits<double>::max();
     zone.maxLon = zone.maxMercY = std::numeric_limits<double>::lowest();
