@@ -56,7 +56,7 @@ constexpr double kRadiansPerDegree = M_PI / 180.0;
 using Point = std::array<double, 2>;
 using Ring = std::vector<Point>;
 
-double signedArea(const Ring& ring)
+/*double signedArea(const Ring& ring)
 {
     double sum = 0.0;
     for (size_t i = 0; i < ring.size(); ++i) {
@@ -65,7 +65,7 @@ double signedArea(const Ring& ring)
         sum += a[0] * b[1] - b[0] * a[1];
     }
     return sum / 2.0;
-}
+}*/
 
 // Resolves self-touching and self-crossing rings (earcut needs simple rings and otherwise produces triangles
 // outside of the polygon) by a NonZero union, the same fill rule used when clipping the zones.
@@ -348,7 +348,7 @@ GeoZoneOverlay::ZoneRenderData GeoZoneOverlay::triangulateZone(const ZoneInput& 
 
     std::vector<Point> vertices;
     std::vector<uint32_t> indices;
-    double polygonArea = 0.0;
+    //double polygonArea = 0.0;
     for (const SimplePolygon& polygon : polygons) {
         std::vector<Ring> rings;
         rings.push_back(polygon.outer);
@@ -374,10 +374,10 @@ GeoZoneOverlay::ZoneRenderData GeoZoneOverlay::triangulateZone(const ZoneInput& 
             indices.push_back(base + index);
         }
 
-        polygonArea += std::abs(signedArea(polygon.outer));
+        /*polygonArea += std::abs(signedArea(polygon.outer));
         for (const Ring& hole : polygon.holes) {
             polygonArea -= std::abs(signedArea(hole));
-        }
+        }*/
     }
 
     if (indices.empty()) {
