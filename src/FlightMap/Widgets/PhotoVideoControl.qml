@@ -19,6 +19,9 @@ Rectangle {
     property real _margins: ScreenTools.defaultFontPixelHeight / 2
     property real _smallMargins: ScreenTools.defaultFontPixelWidth / 2
     property var _activeVehicle: globals.activeVehicle
+    property var _gimbalController: _activeVehicle ? _activeVehicle.gimbalController : null
+    property var _activeGimbal: _gimbalController ? _gimbalController.activeGimbal : null
+    property bool _networkGimbalActive: _activeGimbal && _activeGimbal.isNetwork
     property var _cameraManager: _activeVehicle.cameraManager
     property var _camera: _cameraManager.currentCameraInstance
     property bool _cameraInPhotoMode: _camera.cameraMode === MavlinkCameraControlInterface.CAM_MODE_PHOTO || _camera.cameraMode === MavlinkCameraControlInterface.CAM_MODE_SURVEY
@@ -151,8 +154,10 @@ Rectangle {
                     radius: width * 0.5
                     border.width: 1
                     border.color: videoCaptureButtonPalette.buttonBorder
-                    visible: (_camera.hasModes && _cameraInVideoMode) || (!_camera.hasModes && _camera.capturesVideo)
-                    enabled: _camera.captureVideoState !== MavlinkCameraControlInterface.CaptureVideoStateDisabled
+                    visible: _networkGimbalActive || (_camera.hasModes && _cameraInVideoMode) ||
+                             (!_camera.hasModes && _camera.capturesVideo)
+                    enabled: _networkGimbalActive ||
+                             _camera.captureVideoState !== MavlinkCameraControlInterface.CaptureVideoStateDisabled
 
                     QGCPalette { id: videoCaptureButtonPalette; colorGroupEnabled: videoCaptureButton.enabled }
 
@@ -180,7 +185,14 @@ Rectangle {
 
                     MouseArea {
                         anchors.fill: parent
-                        onClicked: _camera.toggleVideoRecording()
+                        onClicked: {
+                            if (_camera.captureVideoState !== MavlinkCameraControlInterface.CaptureVideoStateDisabled) {
+                                _camera.toggleVideoRecording()
+                            }
+                            if (_networkGimbalActive) {
+                                _gimbalController.toggleNetworkVideoRecording()
+                            }
+                        }
                     }
                 }
 
@@ -228,8 +240,10 @@ Rectangle {
                     radius: width * 0.5
                     border.width: 1
                     border.color: photoCaptureButtonPalette.buttonBorder
-                    visible: (_camera.hasModes && _cameraInPhotoMode) || (!_camera.hasModes && (_camera.hasVideoStream || _camera.capturesPhotos))
-                    enabled: _camera.capturePhotosState !== MavlinkCameraControlInterface.CapturePhotosStateDisabled
+                    visible: _networkGimbalActive || (_camera.hasModes && _cameraInPhotoMode) ||
+                             (!_camera.hasModes && (_camera.hasVideoStream || _camera.capturesPhotos))
+                    enabled: _networkGimbalActive ||
+                             _camera.capturePhotosState !== MavlinkCameraControlInterface.CapturePhotosStateDisabled
 
                     QGCPalette { id: photoCaptureButtonPalette; colorGroupEnabled: photoCaptureButton.enabled }
 
@@ -259,6 +273,9 @@ Rectangle {
                     MouseArea {
                         anchors.fill: parent
                         onClicked: {
+                            if (_networkGimbalActive) {
+                                _gimbalController.takeNetworkPhoto()
+                            }
                             if (_camera.capturePhotosState === MavlinkCameraControlInterface.CapturePhotosStateCapturingMultiplePhotos) {
                                 _camera.stopTakePhoto()
                             } else if (_camera.capturePhotosState === MavlinkCameraControlInterface.CapturePhotosStateIdle) {

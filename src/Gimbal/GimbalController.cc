@@ -8,7 +8,13 @@
 #include "SettingsManager.h"
 #include "Vehicle.h"
 #include "VehicleLinkManager.h"
+#include "VideoSettings.h"
+
+#include <QtNetwork/QHostAddress>
+#include <QtCore/QUrl>
+#include <algorithm>
 #include <cmath>
+#include <limits>
 #include "Gimbal.h"
 #include "QGCCameraManager.h"
 
@@ -26,6 +32,24 @@ GimbalController::GimbalController(Vehicle *vehicle)
 
     _rateSenderTimer.setInterval(500);
     (void) connect(&_rateSenderTimer, &QTimer::timeout, this, &GimbalController::_rateSenderTimeout);
+
+    VideoSettings *const videoSettings = SettingsManager::instance()->videoSettings();
+    (void) connect(videoSettings->rtspUrl(), &Fact::rawValueChanged, this, &GimbalController::_rtspUrlChanged);
+    _networkPingTimer.setInterval(3000);
+    _networkPingTimer.setSingleShot(false);
+    (void) connect(&_networkPingTimer, &QTimer::timeout, this, &GimbalController::_startNetworkGimbalPing);
+    (void) connect(&_networkPingProcess, qOverload<int, QProcess::ExitStatus>(&QProcess::finished),
+                   this, &GimbalController::_networkGimbalPingFinished);
+    (void) connect(&_networkPingProcess, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
+        if ((error == QProcess::FailedToStart) && !_networkPingUnavailableLogged) {
+            qCWarning(GimbalControllerLog) << "Network gimbal ping unavailable: could not start ping process";
+            _networkPingUnavailableLogged = true;
+        }
+        if (_pingProcessHost == _networkGimbalHost) {
+            _setNetworkGimbalConnected(false);
+        }
+    });
+    _rtspUrlChanged();
 }
 
 GimbalController::~GimbalController()
@@ -40,16 +64,210 @@ void GimbalController::_initialConnectCompleted()
 
 void GimbalController::setActiveGimbal(Gimbal *gimbal)
 {
-    if (!gimbal) {
-        qCCritical(GimbalControllerLog) << "Set active gimbal: attempted to set a nullptr, returning";
-        return;
-    }
-
     if (gimbal != _activeGimbal) {
+        const bool wasConnected = gimbalConnected();
         qCDebug(GimbalControllerLog) << "Set active gimbal:" << gimbal;
         _activeGimbal = gimbal;
         emit activeGimbalChanged();
+        if (wasConnected != gimbalConnected()) {
+            emit gimbalConnectedChanged();
+        }
     }
+}
+
+void GimbalController::_rtspUrlChanged()
+{
+    _updateRtspHost();
+}
+
+void GimbalController::_updateRtspHost()
+{
+    const QString urlValue = SettingsManager::instance()->videoSettings()->rtspUrl()->rawValue().toString();
+    const QUrl url(urlValue);
+    const QString newHost = url.host();
+
+    if (_networkGimbalHost == newHost) {
+        return;
+    }
+
+    _networkGimbalHost = newHost;
+    _networkPingFailures = 0;
+    _setNetworkGimbalConnected(false);
+
+    if (_networkGimbalHost.isEmpty()) {
+        _networkPingTimer.stop();
+        return;
+    }
+
+    qCDebug(GimbalControllerLog) << "Network gimbal host changed:" << _networkGimbalHost;
+    _startNetworkGimbalPing();
+    _networkPingTimer.start();
+}
+
+void GimbalController::_startNetworkGimbalPing()
+{
+    if (_networkGimbalHost.isEmpty() || _networkPingProcess.state() != QProcess::NotRunning) {
+        return;
+    }
+
+    QString program;
+    QStringList arguments;
+#ifdef Q_OS_WIN
+    program = QStringLiteral("ping");
+    arguments = { QStringLiteral("-n"), QStringLiteral("1"), QStringLiteral("-w"), QStringLiteral("1000"),
+                  _networkGimbalHost };
+#elif defined(Q_OS_MACOS)
+    program = QStringLiteral("/sbin/ping");
+    arguments = { QStringLiteral("-c"), QStringLiteral("1"), QStringLiteral("-W"), QStringLiteral("1000"),
+                  _networkGimbalHost };
+#else
+    program = QStringLiteral("ping");
+    arguments = { QStringLiteral("-c"), QStringLiteral("1"), QStringLiteral("-W"), QStringLiteral("1"),
+                  _networkGimbalHost };
+#endif
+
+    _pingProcessHost = _networkGimbalHost;
+    _networkPingProcess.start(program, arguments);
+}
+
+void GimbalController::_networkGimbalPingFinished(int exitCode, QProcess::ExitStatus exitStatus)
+{
+    if (_pingProcessHost != _networkGimbalHost) {
+        return;
+    }
+
+    const bool reachable = (exitStatus == QProcess::NormalExit) && (exitCode == 0);
+    _pingProcessHost.clear();
+    if (reachable) {
+        _networkPingFailures = 0;
+        _setNetworkGimbalConnected(true);
+    } else if (++_networkPingFailures >= 2) {
+        _setNetworkGimbalConnected(false);
+    }
+}
+
+void GimbalController::_setNetworkGimbalConnected(bool connected)
+{
+    if (_networkGimbalConnected == connected) {
+        return;
+    }
+
+    _networkGimbalConnected = connected;
+    qCDebug(GimbalControllerLog) << "Network gimbal connected:" << connected;
+    emit networkGimbalConnectedChanged();
+
+    if (connected) {
+        if (!_networkGimbal) {
+            _networkGimbal = new Gimbal(this);
+            _networkGimbal->setAbsoluteRoll(qQNaN());
+            _networkGimbal->setAbsolutePitch(qQNaN());
+            _networkGimbal->setBodyYaw(qQNaN());
+            _networkGimbal->setAbsoluteYaw(qQNaN());
+            _networkGimbal->setGimbalHaveControl(true);
+        }
+        _networkGimbal->setNetworkHost(_networkGimbalHost);
+        if (!_gimbals->contains(_networkGimbal)) {
+            _gimbals->append(_networkGimbal);
+        }
+        if (!_activeGimbal) {
+            setActiveGimbal(_networkGimbal);
+        }
+    } else if (_networkGimbal) {
+        if (_gimbals->contains(_networkGimbal)) {
+            _gimbals->removeOne(_networkGimbal);
+        }
+        _networkGimbal->setNetworkHost(QString());
+        if (_activeGimbal == _networkGimbal) {
+            setActiveGimbal(_gimbals->count() > 0 ? qobject_cast<Gimbal *>(_gimbals->get(0)) : nullptr);
+        }
+    }
+}
+
+bool GimbalController::_sendNetworkGimbalPacket(const QByteArray &packet)
+{
+    const QHostAddress destination(_networkGimbalHost);
+    if (destination.isNull()) {
+        qCWarning(GimbalControllerLog) << "Invalid network gimbal host:" << _networkGimbalHost;
+        return false;
+    }
+
+    const qint64 bytesWritten = _networkGimbalSocket.writeDatagram(packet, destination, _networkGimbalPort);
+    if (bytesWritten != packet.size()) {
+        qCWarning(GimbalControllerLog) << "Failed to send network gimbal packet to"
+                                       << _networkGimbalHost << _networkGimbalPort
+                                       << "error:" << _networkGimbalSocket.errorString();
+        return false;
+    }
+
+    qCDebug(GimbalControllerLog) << "Sent network gimbal packet:" << packet.toHex(' ')
+                                << "to" << destination.toString() << _networkGimbalPort;
+    return true;
+}
+
+bool GimbalController::toggleNetworkVideoRecording()
+{
+    if (!_activeGimbal || !_activeGimbal->isNetwork()) {
+        return false;
+    }
+    static const QByteArray kToggleVideoPacket = QByteArray::fromHex("556601010000000c0276ee");
+    return _sendNetworkGimbalPacket(kToggleVideoPacket);
+}
+
+bool GimbalController::takeNetworkPhoto()
+{
+    if (!_activeGimbal || !_activeGimbal->isNetwork()) {
+        return false;
+    }
+    static const QByteArray kTakePhotoPacket = QByteArray::fromHex("556601010000000c0034ce");
+    return _sendNetworkGimbalPacket(kTakePhotoPacket);
+}
+
+void GimbalController::_appendNetworkGimbalCrc(QByteArray &packet)
+{
+    quint16 crc = 0;
+    for (const char byte : packet) {
+        crc ^= static_cast<quint16>(static_cast<quint8>(byte)) << 8;
+        for (int bit = 0; bit < 8; ++bit) {
+            crc = (crc & 0x8000) ? static_cast<quint16>((crc << 1) ^ 0x1021)
+                                 : static_cast<quint16>(crc << 1);
+        }
+    }
+    packet.append(static_cast<char>(crc & 0xFF));
+    packet.append(static_cast<char>(crc >> 8));
+}
+
+QByteArray GimbalController::_networkGimbalAttitudePacket(float yawDeg, float pitchDeg)
+{
+    static const auto appendAngle = [](QByteArray &packet, float angle) {
+        const int clampedAngle = std::isfinite(angle)
+            ? std::clamp(qRound(angle * 10.0f), static_cast<int>(std::numeric_limits<qint16>::min()),
+                         static_cast<int>(std::numeric_limits<qint16>::max()))
+            : 0;
+        const quint16 rawAngle = static_cast<quint16>(static_cast<qint16>(clampedAngle));
+        packet.append(static_cast<char>(rawAngle & 0xFF));
+        packet.append(static_cast<char>(rawAngle >> 8));
+    };
+
+    QByteArray packet = QByteArray::fromHex("556601040000000e");
+    appendAngle(packet, -yawDeg);
+    appendAngle(packet, pitchDeg);
+    _appendNetworkGimbalCrc(packet);
+    return packet;
+}
+
+QByteArray GimbalController::_networkGimbalRatePacket(float yawRateDegS, float pitchRateDegS)
+{
+    static const auto toRateByte = [](float rate) {
+        const int clampedRate = std::isfinite(rate) ? std::clamp(qRound(rate), -100, 100) : 0;
+        return static_cast<char>(static_cast<qint8>(clampedRate));
+    };
+
+    QByteArray packet = QByteArray::fromHex("5566010200000007");
+    packet.append(toRateByte(yawRateDegS));
+    packet.append(toRateByte(pitchRateDegS));
+
+    _appendNetworkGimbalCrc(packet);
+    return packet;
 }
 
 void GimbalController::_mavlinkMessageReceived(const mavlink_message_t &message)
@@ -357,8 +575,8 @@ void GimbalController::_checkComplete(Gimbal &gimbal, GimbalPairId pairId)
 
     gimbal._isComplete = true;
 
-    // If there is no current active gimbal, set this one as active
-    if (!_activeGimbal) {
+    // Prefer a discovered MAVLink gimbal over the ping-only network placeholder.
+    if (!_activeGimbal || _activeGimbal->isNetwork()) {
         setActiveGimbal(&gimbal);
     }
 
@@ -371,6 +589,10 @@ bool GimbalController::_tryGetGimbalControl()
 {
     if (!_activeGimbal) {
         qCCritical(GimbalControllerLog) << "_tryGetGimbalControl: active gimbal is nullptr, returning";
+        return false;
+    }
+    if (_activeGimbal->isNetwork()) {
+        qCWarning(GimbalControllerLog) << "Network gimbal control is not implemented";
         return false;
     }
 
@@ -470,8 +692,10 @@ void GimbalController::gimbalOnScreenControl(float panPct, float tiltPct, bool c
         const float panIncDesired = panPct * hFov * 0.5f;
         const float tiltIncDesired = tiltPct * vFov * 0.5f;
 
-        const float panDesired = panIncDesired + _activeGimbal->bodyYaw()->rawValue().toFloat();
-        const float tiltDesired = tiltIncDesired + _activeGimbal->absolutePitch()->rawValue().toFloat();
+        const float currentPan = _activeGimbal->bodyYaw()->rawValue().toFloat();
+        const float currentTilt = _activeGimbal->absolutePitch()->rawValue().toFloat();
+        const float panDesired = panIncDesired + (std::isfinite(currentPan) ? currentPan : 0.0f);
+        const float tiltDesired = tiltIncDesired + (std::isfinite(currentTilt) ? currentTilt : 0.0f);
 
         if (_activeGimbal->yawLock()) {
             sendPitchAbsoluteYaw(tiltDesired, panDesired + _vehicle->heading()->rawValue().toFloat(), false);
@@ -487,8 +711,10 @@ void GimbalController::gimbalOnScreenControl(float panPct, float tiltPct, bool c
         const float panIncDesired = panPct * maxSpeed * 0.1f;
         const float tiltIncDesired = tiltPct * maxSpeed * 0.1f;
 
-        const float panDesired = panIncDesired + _activeGimbal->bodyYaw()->rawValue().toFloat();
-        const float tiltDesired = tiltIncDesired + _activeGimbal->absolutePitch()->rawValue().toFloat();
+        const float currentPan = _activeGimbal->bodyYaw()->rawValue().toFloat();
+        const float currentTilt = _activeGimbal->absolutePitch()->rawValue().toFloat();
+        const float panDesired = panIncDesired + (std::isfinite(currentPan) ? currentPan : 0.0f);
+        const float tiltDesired = tiltIncDesired + (std::isfinite(currentTilt) ? currentTilt : 0.0f);
 
         if (_activeGimbal->yawLock()) {
             sendPitchAbsoluteYaw(tiltDesired, panDesired + _vehicle->heading()->rawValue().toFloat(), false);
@@ -500,6 +726,22 @@ void GimbalController::gimbalOnScreenControl(float panPct, float tiltPct, bool c
 
 void GimbalController::sendPitchBodyYaw(float pitch, float yaw, bool showError)
 {
+    if (_activeGimbal && _activeGimbal->isNetwork()) {
+        bool sent = false;
+        if (qFuzzyIsNull(pitch) && qFuzzyIsNull(yaw)) {
+            static const QByteArray kCenterPacket = QByteArray::fromHex("556601010000000801D112");
+            sent = _sendNetworkGimbalPacket(kCenterPacket);
+        } else {
+            sent = _sendNetworkGimbalPacket(_networkGimbalAttitudePacket(yaw, pitch));
+        }
+        if (sent) {
+            _activeGimbal->setAbsolutePitch(pitch);
+            _activeGimbal->setBodyYaw(yaw);
+            _activeGimbal->setAbsoluteYaw(yaw + _vehicle->heading()->rawValue().toFloat());
+        }
+        return;
+    }
+
     if (!_tryGetGimbalControl()) {
         return;
     }
@@ -583,6 +825,17 @@ void GimbalController::setGimbalRetract(bool set)
 
 void GimbalController::sendRate()
 {
+    if (_activeGimbal && _activeGimbal->isNetwork()) {
+        _sendNetworkGimbalPacket(
+            _networkGimbalRatePacket(_activeGimbal->yawRate(), _activeGimbal->pitchRate()));
+        if ((_activeGimbal->pitchRate() == 0.f) && (_activeGimbal->yawRate() == 0.f)) {
+            _rateSenderTimer.stop();
+        } else {
+            _rateSenderTimer.start();
+        }
+        return;
+    }
+
     if (!_tryGetGimbalControl()) {
         return;
     }
@@ -602,6 +855,13 @@ void GimbalController::sendRate()
 
 void GimbalController::sendGimbalRate(float pitch_rate_deg_s, float yaw_rate_deg_s)
 {
+    if (_activeGimbal && _activeGimbal->isNetwork()) {
+        _activeGimbal->setPitchRate(pitch_rate_deg_s);
+        _activeGimbal->setYawRate(yaw_rate_deg_s);
+        sendRate();
+        return;
+    }
+
     if (!_tryGetGimbalControl()) {
         return;
     }
