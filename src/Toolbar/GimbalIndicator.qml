@@ -35,7 +35,10 @@ Item {
     /// Names a gimbal as "<manager compid>-<device id>", e.g. "154-1", so that gimbals
     /// belonging to different managers can be told apart.
     function gimbalName(gimbal) {
-        return gimbal ? (gimbal.managerCompid.valueString + "-" + gimbal.deviceId.valueString) : ""
+        if (!gimbal) {
+            return ""
+        }
+        return gimbal.isNetwork ? gimbal.networkHost : (gimbal.managerCompid.valueString + "-" + gimbal.deviceId.valueString)
     }
 
     QGCPalette { id: qgcPal }
@@ -84,7 +87,9 @@ Item {
             QGCLabel {
                 id:                     statusLabel
                 font.pointSize:         ScreenTools.smallFontPointSize
-                text:                   activeGimbal && activeGimbal.retracted ?
+                text:                   activeGimbal && activeGimbal.isNetwork ?
+                                            qsTr("Network gimbal") :
+                                        activeGimbal && activeGimbal.retracted ?
                                             qsTr("Retracted") :
                                             (activeGimbal && activeGimbal.yawLock ? qsTr("Yaw locked") : qsTr("Yaw follow"))
                 color:                  qgcPal.text
@@ -112,6 +117,7 @@ Item {
 
     MouseArea {
         anchors.fill:   parent
+        enabled:        !!activeGimbal
         onClicked:      mainWindow.showIndicatorDrawer(gimbalPopup, control)
     }
 
@@ -199,6 +205,7 @@ Item {
                 QGCButton {
                     Layout.fillWidth:   true
                     text:               qsTr("Point Home")
+                    enabled:            !activeGimbal.isNetwork
                     onClicked: {
                         activeVehicle.guidedModeROI(activeVehicle.homePosition)
                         mainWindow.closeIndicatorDrawer()

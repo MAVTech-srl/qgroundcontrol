@@ -1,7 +1,9 @@
 #pragma once
 
+#include <QtCore/QProcess>
 #include <QtCore/QTimer>
 #include <QtQmlIntegration/QtQmlIntegration>
+#include <QtNetwork/QUdpSocket>
 
 #include "Gimbal.h"
 #include "MAVLinkMessageType.h"
@@ -19,6 +21,8 @@ class GimbalController : public QObject
 
     Q_PROPERTY(Gimbal*              activeGimbal    READ activeGimbal WRITE setActiveGimbal NOTIFY activeGimbalChanged)
     Q_PROPERTY(QmlObjectListModel*  gimbals         READ gimbals                            CONSTANT)
+    Q_PROPERTY(bool                 gimbalConnected READ gimbalConnected                    NOTIFY gimbalConnectedChanged)
+    Q_PROPERTY(bool                 networkGimbalConnected READ networkGimbalConnected     NOTIFY networkGimbalConnectedChanged)
 
 public:
     GimbalController(Vehicle *vehicle);
@@ -26,6 +30,8 @@ public:
 
     Gimbal *activeGimbal() const { return _activeGimbal; }
     QmlObjectListModel *gimbals() const { return _gimbals; }
+    bool gimbalConnected() const { return _activeGimbal != nullptr; }
+    bool networkGimbalConnected() const { return _networkGimbalConnected; }
 
     void setActiveGimbal(Gimbal *gimbal);
 
@@ -38,6 +44,8 @@ public:
     Q_INVOKABLE void acquireGimbalControl();
     Q_INVOKABLE void releaseGimbalControl();
     Q_INVOKABLE void sendRate();
+    Q_INVOKABLE bool toggleNetworkVideoRecording();
+    Q_INVOKABLE bool takeNetworkPhoto();
 
     /// Send gimbal attitude rates directly without using active gimbal's rate properties
     /// @param pitch_rate_deg_s Pitch rate in degrees per second
@@ -47,6 +55,8 @@ public:
 signals:
     void activeGimbalChanged();
     void showAcquireGimbalControlPopup(); // This triggers a popup in QML asking the user for aproval to take control
+    void gimbalConnectedChanged();
+    void networkGimbalConnectedChanged();
 
 public slots:
     // These slots are conected with joysticks for button control
@@ -61,6 +71,9 @@ private slots:
     void _initialConnectCompleted();
     void _mavlinkMessageReceived(const mavlink_message_t& message);
     void _rateSenderTimeout();
+    void _startNetworkGimbalPing();
+    void _networkGimbalPingFinished(int exitCode, QProcess::ExitStatus exitStatus);
+    void _rtspUrlChanged();
 
 private:
     struct GimbalPairId {
@@ -100,10 +113,25 @@ private:
     void _checkComplete(Gimbal &gimbal, GimbalPairId pairId);
     bool _tryGetGimbalControl();
     bool _yawInVehicleFrame(uint32_t flags);
+    void _updateRtspHost();
+    void _setNetworkGimbalConnected(bool connected);
+    bool _sendNetworkGimbalPacket(const QByteArray &packet);
+    static void _appendNetworkGimbalCrc(QByteArray &packet);
+    static QByteArray _networkGimbalAttitudePacket(float yawDeg, float pitchDeg);
+    static QByteArray _networkGimbalRatePacket(float yawRateDegS, float pitchRateDegS);
 
     void _sendGimbalAttitudeRates(float pitch_rate_deg_s, float yaw_rate_deg_s);
 
     QTimer _rateSenderTimer;
+    QTimer _networkPingTimer;
+    QProcess _networkPingProcess;
+    QUdpSocket _networkGimbalSocket;
+    QString _networkGimbalHost;
+    QString _pingProcessHost;
+    unsigned _networkPingFailures = 0;
+    bool _networkPingUnavailableLogged = false;
+    bool _networkGimbalConnected = false;
+    Gimbal *_networkGimbal = nullptr;
     Vehicle *_vehicle = nullptr;
     Gimbal *_activeGimbal = nullptr;
     int _pendingInformationRequestCompId = -1; ///< compid of in-flight GIMBAL_MANAGER_INFORMATION request, -1 if none
@@ -119,4 +147,5 @@ private:
     bool _initialConnectComplete = false;
 
     static constexpr const char *_gimbalFactGroupNamePrefix = "gimbal";
+    static constexpr quint16 _networkGimbalPort = 37260;
 };
