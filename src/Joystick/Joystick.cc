@@ -4,7 +4,7 @@
 #include "MavlinkActionManager.h"
 #include "MavlinkActionsSettings.h"
 #include "FirmwarePlugin.h"
-#include "GimbalController.h"
+#include "PayloadManager.h"
 #include "QGCCorePlugin.h"
 #include "QGCLoggingCategory.h"
 #include "QmlObjectListModel.h"
@@ -1224,13 +1224,13 @@ void Joystick::_startPollingForVehicle(Vehicle &vehicle)
 
     (void) connect(_pollingVehicle, &Vehicle::flightModesChanged, this, &Joystick::_flightModesChanged);
 
-    if (GimbalController *const gimbal = _pollingVehicle->gimbalController()) {
-        (void) connect(this, &Joystick::gimbalYawLock,      gimbal, &GimbalController::gimbalYawLock);
-        (void) connect(this, &Joystick::centerGimbal,       gimbal, &GimbalController::centerGimbal);
-        (void) connect(this, &Joystick::gimbalPitchStart,   gimbal, &GimbalController::gimbalPitchStart);
-        (void) connect(this, &Joystick::gimbalYawStart,     gimbal, &GimbalController::gimbalYawStart);
-        (void) connect(this, &Joystick::gimbalPitchStop,    gimbal, &GimbalController::gimbalPitchStop);
-        (void) connect(this, &Joystick::gimbalYawStop,      gimbal, &GimbalController::gimbalYawStop);
+    if (PayloadManager *const payloadManager = _pollingVehicle->payloadManager()) {
+        (void) connect(this, &Joystick::gimbalYawLock,    payloadManager, &PayloadManager::setPayloadYawLock);
+        (void) connect(this, &Joystick::centerGimbal,     payloadManager, &PayloadManager::centerPayload);
+        (void) connect(this, &Joystick::gimbalPitchStart, payloadManager, &PayloadManager::payloadPitchStart);
+        (void) connect(this, &Joystick::gimbalYawStart,   payloadManager, &PayloadManager::payloadYawStart);
+        (void) connect(this, &Joystick::gimbalPitchStop,  payloadManager, &PayloadManager::payloadPitchStop);
+        (void) connect(this, &Joystick::gimbalYawStop,    payloadManager, &PayloadManager::payloadYawStop);
     }
 
     _pollingFlags |= PollingForVehicle;
@@ -1289,8 +1289,8 @@ void Joystick::_stopAllPollingForVehicle()
         _pollingVehicle->sendJoystickAuxRcOverrideThreadSafe({}, {}, false);
         (void) disconnect(this, nullptr, _pollingVehicle, nullptr);
         (void) disconnect(_pollingVehicle, &Vehicle::flightModesChanged, this, &Joystick::_flightModesChanged);
-        if (GimbalController *const gimbal = _pollingVehicle->gimbalController()) {
-            (void) disconnect(this, nullptr, gimbal, nullptr);
+        if (PayloadManager *const payloadManager = _pollingVehicle->payloadManager()) {
+            (void) disconnect(this, nullptr, payloadManager, nullptr);
         }
         if (!isRunning()) {
             qCWarning(JoystickLog) << "Joystick polling thread not running even though _pollingVehicle was set.";

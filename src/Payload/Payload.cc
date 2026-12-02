@@ -1,0 +1,337 @@
+#include "Payload.h"
+
+#include <QtCore/QtMath>
+#include <algorithm>
+
+#include "QGCLoggingCategory.h"
+
+QGC_LOGGING_CATEGORY(PayloadLog, "Payload.Payload")
+
+Payload::Payload(QObject* parent) : QObject(parent) {}
+
+void Payload::addBackend(PayloadBackend* backend)
+{
+    if (!backend || _backends.contains(backend)) {
+        return;
+    }
+    backend->setParent(this);
+    _backends.append(backend);
+    connect(backend, &PayloadBackend::availabilityChanged, this, [this, backend]() {
+        emit availableChanged();
+        emit stateChanged();
+        emit capabilitiesChanged();
+        if (_lastAvailableBackend == backend) {
+            _lastAvailableBackend = nullptr;
+        }
+    });
+    connect(backend, &PayloadBackend::capabilitiesChanged, this, &Payload::capabilitiesChanged);
+    connect(backend, &PayloadBackend::stateChanged, this, &Payload::stateChanged);
+    emit availableChanged();
+    emit capabilitiesChanged();
+}
+
+bool Payload::available() const
+{
+    return std::any_of(_backends.cbegin(), _backends.cend(), [](const PayloadBackend* backend) { return backend->isAvailable(); });
+}
+
+QString Payload::name() const
+{
+    if (auto* backend = _availableBackend(PayloadTypes::Feature::Photo)) {
+        return backend->name();
+    }
+    for (PayloadBackend* backend : _backends) {
+        if (backend->isAvailable()) {
+            return backend->name();
+        }
+    }
+    return tr("Payload");
+}
+
+QString Payload::activeTransport() const
+{
+    for (PayloadBackend* backend : _backends) {
+        if (backend->isAvailable()) {
+            return backend->id();
+        }
+    }
+    return {};
+}
+
+bool Payload::isNetwork() const
+{
+    return std::any_of(_backends.cbegin(), _backends.cend(), [](const PayloadBackend* backend) { return backend->isAvailable() && backend->isNetwork(); });
+}
+
+bool Payload::_supports(PayloadTypes::Feature feature) const
+{
+    return std::any_of(_backends.cbegin(), _backends.cend(), [feature](const PayloadBackend* backend) {
+        return backend->isAvailable() && backend->supports(feature);
+    });
+}
+
+bool Payload::supportsAttitude() const
+{
+    return _supports(PayloadTypes::Feature::Attitude);
+}
+
+bool Payload::supportsRate() const
+{
+    return _supports(PayloadTypes::Feature::AttitudeRate);
+}
+
+bool Payload::supportsYawLock() const
+{
+    return _supports(PayloadTypes::Feature::YawLock);
+}
+
+bool Payload::supportsRetract() const
+{
+    return _supports(PayloadTypes::Feature::Retract);
+}
+
+bool Payload::supportsAcquireControl() const
+{
+    return false;
+}
+
+bool Payload::supportsZoom() const
+{
+    return _supports(PayloadTypes::Feature::Zoom);
+}
+
+bool Payload::supportsPhoto() const
+{
+    return _supports(PayloadTypes::Feature::Photo);
+}
+
+bool Payload::supportsVideoRecording() const
+{
+    return _supports(PayloadTypes::Feature::VideoRecording);
+}
+
+bool Payload::supportsVisibleView() const
+{
+    return _supports(PayloadTypes::Feature::VisibleView);
+}
+
+bool Payload::supportsThermalView() const
+{
+    return _supports(PayloadTypes::Feature::ThermalView);
+}
+
+bool Payload::supportsSplitView() const
+{
+    return _supports(PayloadTypes::Feature::SplitView);
+}
+
+bool Payload::supportsTracking() const
+{
+    return _supports(PayloadTypes::Feature::PointTracking) || _supports(PayloadTypes::Feature::RectangleTracking);
+}
+
+bool Payload::supportsRangefinder() const
+{
+    return _supports(PayloadTypes::Feature::Rangefinder);
+}
+
+PayloadBackend* Payload::_availableBackend(PayloadTypes::Feature feature) const
+{
+    for (PayloadBackend* backend : _backends) {
+        if (backend->isAvailable() && backend->supports(feature)) {
+            return backend;
+        }
+    }
+    return nullptr;
+}
+
+template <typename Function>
+PayloadTypes::CommandResult Payload::_dispatch(PayloadTypes::Feature feature, Function&& function)
+{
+    PayloadTypes::CommandResult lastResult = PayloadTypes::CommandResult::Unsupported;
+    bool backendFound = false;
+    for (PayloadBackend* backend : _backends) {
+        if (!backend->isAvailable() || !backend->supports(feature)) {
+            continue;
+        }
+        backendFound = true;
+        _lastAvailableBackend = backend;
+        lastResult = function(*backend);
+        if (lastResult == PayloadTypes::CommandResult::Accepted || lastResult == PayloadTypes::CommandResult::Busy || lastResult == PayloadTypes::CommandResult::Ambiguous || lastResult == PayloadTypes::CommandResult::ProtocolError) {
+            if (lastResult != PayloadTypes::CommandResult::Accepted) {
+                qCWarning(PayloadLog) << "Payload command stopped for backend:" << backend->id() << "feature:" << static_cast<int>(feature) << "result:" << static_cast<int>(lastResult);
+            }
+            return lastResult;
+        }
+        qCDebug(PayloadLog) << "Falling back after backend:" << backend->id() << "feature:" << static_cast<int>(feature) << "result:" << static_cast<int>(lastResult);
+    }
+    if (!backendFound) {
+        qCWarning(PayloadLog) << "No backend available for feature:" << static_cast<int>(feature);
+    }
+    return lastResult;
+}
+
+int Payload::center()
+{
+    return static_cast<int>(
+        _dispatch(PayloadTypes::Feature::Center, [](PayloadBackend& backend) { return backend.center(); }));
+}
+
+int Payload::setYawLock(bool lock)
+{
+    return static_cast<int>(_dispatch(PayloadTypes::Feature::YawLock, [lock](PayloadBackend& backend) { return backend.setYawLock(lock); }));
+}
+
+int Payload::setRetract(bool retract)
+{
+    return static_cast<int>(_dispatch(PayloadTypes::Feature::Retract, [retract](PayloadBackend& backend) { return backend.setRetract(retract); }));
+}
+
+int Payload::setAttitude(double pitchDeg, double yawDeg)
+{
+    return static_cast<int>(_dispatch(PayloadTypes::Feature::Attitude, [pitchDeg, yawDeg](PayloadBackend& backend) {
+        return backend.setAttitude(pitchDeg, yawDeg);
+    }));
+}
+
+int Payload::setRate(double pitchRateDegS, double yawRateDegS)
+{
+    return static_cast<int>(_dispatch(PayloadTypes::Feature::AttitudeRate, [pitchRateDegS, yawRateDegS](PayloadBackend& backend) { return backend.setRate(pitchRateDegS, yawRateDegS); }));
+}
+
+int Payload::onScreenControl(float panPct, float tiltPct, bool clickAndPoint, bool clickAndDrag)
+{
+    return static_cast<int>(_dispatch(PayloadTypes::Feature::Attitude, [panPct, tiltPct, clickAndPoint, clickAndDrag](PayloadBackend& backend) {
+        return backend.onScreenControl(panPct, tiltPct, clickAndPoint, clickAndDrag);
+    }));
+}
+
+int Payload::takePhoto()
+{
+    return static_cast<int>(_dispatch(PayloadTypes::Feature::Photo, [](PayloadBackend& backend) { return backend.takePhoto(); }));
+}
+
+int Payload::toggleVideoRecording()
+{
+    return static_cast<int>(_dispatch(PayloadTypes::Feature::VideoRecording, [](PayloadBackend& backend) { return backend.toggleVideoRecording(); }));
+}
+
+int Payload::setZoomLevel(double level)
+{
+    return static_cast<int>(_dispatch(PayloadTypes::Feature::Zoom, [level](PayloadBackend& backend) { return backend.setZoomLevel(level); }));
+}
+
+int Payload::setViewMode(int viewMode)
+{
+    const auto mode = static_cast<PayloadTypes::ViewMode>(viewMode);
+    PayloadTypes::Feature feature = PayloadTypes::Feature::VisibleView;
+    if (mode == PayloadTypes::ViewMode::Thermal) {
+        feature = PayloadTypes::Feature::ThermalView;
+    } else if (mode == PayloadTypes::ViewMode::SideBySide || mode == PayloadTypes::ViewMode::PictureInPicture) {
+        feature = PayloadTypes::Feature::SplitView;
+    }
+    return static_cast<int>(_dispatch(feature, [mode](PayloadBackend& backend) { return backend.setViewMode(mode); }));
+}
+
+int Payload::trackPoint(const QPointF& point)
+{
+    return static_cast<int>(_dispatch(PayloadTypes::Feature::PointTracking, [point](PayloadBackend& backend) { return backend.trackPoint(point); }));
+}
+
+int Payload::trackRectangle(const QRectF& rectangle)
+{
+    return static_cast<int>(_dispatch(PayloadTypes::Feature::RectangleTracking, [rectangle](PayloadBackend& backend) {
+        return backend.trackRectangle(rectangle);
+    }));
+}
+
+int Payload::stopTracking()
+{
+    const PayloadTypes::Feature feature = _availableBackend(PayloadTypes::Feature::PointTracking) ? PayloadTypes::Feature::PointTracking : PayloadTypes::Feature::RectangleTracking;
+    return static_cast<int>(_dispatch(feature, [](PayloadBackend& backend) { return backend.stopTracking(); }));
+}
+
+int Payload::measureRange()
+{
+    return static_cast<int>(_dispatch(PayloadTypes::Feature::Rangefinder, [](PayloadBackend& backend) { return backend.measureRange(); }));
+}
+
+double Payload::pitch() const
+{
+    for (PayloadBackend* backend : _backends) {
+        if (backend->isAvailable() && backend->supports(PayloadTypes::Feature::Attitude)) {
+            const double value = backend->absolutePitch();
+            if (std::isfinite(value)) {
+                return value;
+            }
+        }
+    }
+    return qQNaN();
+}
+
+double Payload::bodyYaw() const
+{
+    for (PayloadBackend* backend : _backends) {
+        if (backend->isAvailable() && backend->supports(PayloadTypes::Feature::Attitude)) {
+            const double value = backend->bodyYaw();
+            if (std::isfinite(value)) {
+                return value;
+            }
+        }
+    }
+    return qQNaN();
+}
+
+double Payload::absoluteYaw() const
+{
+    for (PayloadBackend* backend : _backends) {
+        if (backend->isAvailable() && backend->supports(PayloadTypes::Feature::Attitude)) {
+            const double value = backend->absoluteYaw();
+            if (std::isfinite(value)) {
+                return value;
+            }
+        }
+    }
+    return qQNaN();
+}
+
+bool Payload::yawLock() const
+{
+    return false;
+}
+
+bool Payload::retracted() const
+{
+    return false;
+}
+
+bool Payload::haveControl() const
+{
+    return available();
+}
+
+double Payload::range() const
+{
+    for (PayloadBackend* backend : _backends) {
+        if (backend->isAvailable() && backend->supports(PayloadTypes::Feature::Rangefinder)) {
+            const double value = backend->range();
+            if (std::isfinite(value)) {
+                return value;
+            }
+        }
+    }
+    return qQNaN();
+}
+
+QGeoCoordinate Payload::targetCoordinate() const
+{
+    for (PayloadBackend* backend : _backends) {
+        if (backend->isAvailable() && backend->supports(PayloadTypes::Feature::Rangefinder)) {
+            const QGeoCoordinate coordinate = backend->targetCoordinate();
+            if (coordinate.isValid()) {
+                return coordinate;
+            }
+        }
+    }
+    return {};
+}

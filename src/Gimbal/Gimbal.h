@@ -22,8 +22,6 @@ class Gimbal : public FactGroup
     Q_PROPERTY(bool     gimbalOthersHaveControl READ gimbalOthersHaveControl    NOTIFY gimbalOthersHaveControlChanged)
     Q_PROPERTY(bool     supportsRetract         READ supportsRetract            NOTIFY capabilityFlagsChanged)
     Q_PROPERTY(bool     supportsYawLock         READ supportsYawLock            NOTIFY capabilityFlagsChanged)
-    Q_PROPERTY(bool     isNetwork               READ isNetwork                  NOTIFY networkHostChanged)
-    Q_PROPERTY(QString  networkHost             READ networkHost                NOTIFY networkHostChanged)
 
     friend class GimbalController;
 
@@ -64,10 +62,6 @@ public:
     void setCapabilityFlags(uint32_t flags);
     bool supportsRetract() const { return (_capabilityFlags & GIMBAL_MANAGER_CAP_FLAGS_HAS_RETRACT) != 0; }
     bool supportsYawLock() const { return (_capabilityFlags & GIMBAL_MANAGER_CAP_FLAGS_HAS_YAW_LOCK) != 0; }
-    bool isNetwork() const { return !_networkHost.isEmpty(); }
-    QString networkHost() const { return _networkHost; }
-
-    void setNetworkHost(const QString &host);
 
 signals:
     void pitchRateChanged();
@@ -77,7 +71,6 @@ signals:
     void gimbalHaveControlChanged();
     void gimbalOthersHaveControlChanged();
     void capabilityFlagsChanged();
-    void networkHostChanged();
 
 private:
     void _initFacts();
@@ -90,7 +83,6 @@ private:
     bool _receivedGimbalDeviceAttitudeStatus = false;
     bool _isComplete = false;
     bool _neutral = false;
-    QString _networkHost;
     uint32_t _capabilityFlags = 0; // GIMBAL_MANAGER_CAP_FLAGS
 
     Fact _absoluteRollFact = Fact(0, QStringLiteral("gimbalRoll"), FactMetaData::valueTypeFloat);

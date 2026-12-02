@@ -1,0 +1,101 @@
+#pragma once
+
+#include <QtCore/QList>
+#include <QtCore/QObject>
+#include <QtCore/QRectF>
+#include <QtPositioning/QGeoCoordinate>
+#include <QtQmlIntegration/QtQmlIntegration>
+
+#include "PayloadBackend.h"
+
+class Payload : public QObject
+{
+    Q_OBJECT
+    QML_ELEMENT
+    QML_UNCREATABLE("")
+
+    Q_PROPERTY(bool available READ available NOTIFY availableChanged)
+    Q_PROPERTY(QString name READ name NOTIFY stateChanged)
+    Q_PROPERTY(QString activeTransport READ activeTransport NOTIFY stateChanged)
+    Q_PROPERTY(bool isNetwork READ isNetwork NOTIFY stateChanged)
+    Q_PROPERTY(bool supportsAttitude READ supportsAttitude NOTIFY capabilitiesChanged)
+    Q_PROPERTY(bool supportsRate READ supportsRate NOTIFY capabilitiesChanged)
+    Q_PROPERTY(bool supportsYawLock READ supportsYawLock NOTIFY capabilitiesChanged)
+    Q_PROPERTY(bool supportsRetract READ supportsRetract NOTIFY capabilitiesChanged)
+    Q_PROPERTY(bool supportsAcquireControl READ supportsAcquireControl NOTIFY capabilitiesChanged)
+    Q_PROPERTY(bool supportsZoom READ supportsZoom NOTIFY capabilitiesChanged)
+    Q_PROPERTY(bool supportsPhoto READ supportsPhoto NOTIFY capabilitiesChanged)
+    Q_PROPERTY(bool supportsVideoRecording READ supportsVideoRecording NOTIFY capabilitiesChanged)
+    Q_PROPERTY(bool supportsVisibleView READ supportsVisibleView NOTIFY capabilitiesChanged)
+    Q_PROPERTY(bool supportsThermalView READ supportsThermalView NOTIFY capabilitiesChanged)
+    Q_PROPERTY(bool supportsSplitView READ supportsSplitView NOTIFY capabilitiesChanged)
+    Q_PROPERTY(bool supportsTracking READ supportsTracking NOTIFY capabilitiesChanged)
+    Q_PROPERTY(bool supportsRangefinder READ supportsRangefinder NOTIFY capabilitiesChanged)
+    Q_PROPERTY(double pitch READ pitch NOTIFY stateChanged)
+    Q_PROPERTY(double bodyYaw READ bodyYaw NOTIFY stateChanged)
+    Q_PROPERTY(double absoluteYaw READ absoluteYaw NOTIFY stateChanged)
+    Q_PROPERTY(bool yawLock READ yawLock NOTIFY stateChanged)
+    Q_PROPERTY(bool retracted READ retracted NOTIFY stateChanged)
+    Q_PROPERTY(bool haveControl READ haveControl NOTIFY stateChanged)
+    Q_PROPERTY(double range READ range NOTIFY stateChanged)
+    Q_PROPERTY(QGeoCoordinate targetCoordinate READ targetCoordinate NOTIFY stateChanged)
+
+public:
+    explicit Payload(QObject* parent = nullptr);
+
+    void addBackend(PayloadBackend* backend);
+
+    bool available() const;
+    QString name() const;
+    QString activeTransport() const;
+    bool isNetwork() const;
+    bool supportsAttitude() const;
+    bool supportsRate() const;
+    bool supportsYawLock() const;
+    bool supportsRetract() const;
+    bool supportsAcquireControl() const;
+    bool supportsZoom() const;
+    bool supportsPhoto() const;
+    bool supportsVideoRecording() const;
+    bool supportsVisibleView() const;
+    bool supportsThermalView() const;
+    bool supportsSplitView() const;
+    bool supportsTracking() const;
+    bool supportsRangefinder() const;
+    double pitch() const;
+    double bodyYaw() const;
+    double absoluteYaw() const;
+    bool yawLock() const;
+    bool retracted() const;
+    bool haveControl() const;
+    double range() const;
+    QGeoCoordinate targetCoordinate() const;
+
+    Q_INVOKABLE int center();
+    Q_INVOKABLE int setYawLock(bool lock);
+    Q_INVOKABLE int setRetract(bool retract);
+    Q_INVOKABLE int setAttitude(double pitchDeg, double yawDeg);
+    Q_INVOKABLE int setRate(double pitchRateDegS, double yawRateDegS);
+    Q_INVOKABLE int onScreenControl(float panPct, float tiltPct, bool clickAndPoint, bool clickAndDrag);
+    Q_INVOKABLE int takePhoto();
+    Q_INVOKABLE int toggleVideoRecording();
+    Q_INVOKABLE int setZoomLevel(double level);
+    Q_INVOKABLE int setViewMode(int viewMode);
+    Q_INVOKABLE int trackPoint(const QPointF& point);
+    Q_INVOKABLE int trackRectangle(const QRectF& rectangle);
+    Q_INVOKABLE int stopTracking();
+    Q_INVOKABLE int measureRange();
+
+signals:
+    void availableChanged();
+    void capabilitiesChanged();
+    void stateChanged();
+
+private:
+    bool _supports(PayloadTypes::Feature feature) const;
+    PayloadBackend* _availableBackend(PayloadTypes::Feature feature) const;
+    PayloadBackend* _lastAvailableBackend = nullptr;
+    QList<PayloadBackend*> _backends;
+
+    template <typename Function> PayloadTypes::CommandResult _dispatch(PayloadTypes::Feature feature, Function&& function);
+};

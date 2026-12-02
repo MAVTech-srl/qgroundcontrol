@@ -24,6 +24,7 @@ qt_add_qml_module(ToolbarModule
         ModeIndicator.qml
         MultiVehicleSelector.qml
         ParameterDownloadProgress.qml
+        PayloadIndicator.qml
         PlanViewToolBar.qml
         RCRSSIIndicator.qml
         RemoteIDIndicator.qml

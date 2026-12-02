@@ -12,9 +12,10 @@ Item {
     property var _activeVehicle: QGroundControl.multiVehicleManager.activeVehicle
     property var _gimbalController: _activeVehicle ? _activeVehicle.gimbalController : undefined
     property var _activeGimbal: _gimbalController ? _gimbalController.activeGimbal : undefined
-    property bool _gimbalAvailable: _activeGimbal != undefined
+    property var _payload: _activeVehicle ? _activeVehicle.payloadManager.activePayload : undefined
+    property bool _gimbalAvailable: (_payload && _payload.supportsAttitude) || _activeGimbal != undefined
     property var _gimbalControllerSettings: QGroundControl.settingsManager.gimbalControllerSettings
-    property bool _shouldProcessClicks: _gimbalControllerSettings.enableOnScreenControl.value && _activeGimbal && !cameraTrackingEnabled ? true : false
+    property bool _shouldProcessClicks: _gimbalControllerSettings.enableOnScreenControl.value && _gimbalAvailable && !cameraTrackingEnabled ? true : false
 
     property real _mouseX: 0
     property real _mouseY: 0
@@ -32,7 +33,8 @@ Item {
             return
         }
         if (rootItem._gimbalAvailable) {
-            _gimbalController.gimbalOnScreenControl(_toNormX(mouseX), _toNormY(mouseY), true, false, false)
+            (_payload && _payload.supportsAttitude) ? _payload.onScreenControl(_toNormX(mouseX), _toNormY(mouseY), true, false) :
+                       _gimbalController.gimbalOnScreenControl(_toNormX(mouseX), _toNormY(mouseY), true, false, false)
         }
     }
 
@@ -67,7 +69,11 @@ Item {
             if (rootItem._gimbalAvailable) {
                 var dx = rootItem._toNormX(rootItem._mouseX) - rootItem._dragStartNormX
                 var dy = rootItem._toNormY(rootItem._mouseY) - rootItem._dragStartNormY
-                _gimbalController.gimbalOnScreenControl(dx, dy, false, true, true)
+                if (_payload && _payload.supportsAttitude) {
+                    _payload.onScreenControl(dx, dy, false, true)
+                } else {
+                    _gimbalController.gimbalOnScreenControl(dx, dy, false, true, true)
+                }
             }
         }
     }

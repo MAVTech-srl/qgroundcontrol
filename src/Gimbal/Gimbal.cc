@@ -35,7 +35,6 @@ const Gimbal &Gimbal::operator=(const Gimbal &other)
     _isComplete = other._isComplete;
     _retracted = other._retracted;
     _neutral = other._neutral;
-    _networkHost = other._networkHost;
     _haveControl = other._haveControl;
     _othersHaveControl = other._othersHaveControl;
     _absoluteRollFact = other._absoluteRollFact;
@@ -72,13 +71,5 @@ void Gimbal::setCapabilityFlags(uint32_t flags)
     if (_capabilityFlags != flags) {
         _capabilityFlags = flags;
         emit capabilityFlagsChanged();
-    }
-}
-
-void Gimbal::setNetworkHost(const QString &host)
-{
-    if (_networkHost != host) {
-        _networkHost = host;
-        emit networkHostChanged();
     }
 }
