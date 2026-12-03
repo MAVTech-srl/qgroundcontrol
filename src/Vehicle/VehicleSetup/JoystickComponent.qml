@@ -9,10 +9,46 @@ import QGroundControl.VehicleSetup
 import QGroundControl.FactControls
 
 SetupPage {
-    pageComponent: joystickManager.activeJoystick ? pageComponent : noJoysticksComponent
+    id: setup
+    pageComponent: devicePage
 
     Component {
-        id: pageComponent
+        id: devicePage
+
+        ColumnLayout {
+            id: deviceLayout
+            width: setup.availableWidth
+
+            readonly property var activeVehicle: QGroundControl.multiVehicleManager.activeVehicle
+            readonly property var radioJoystick: activeVehicle ? activeVehicle.payloadManager?.radioJoystick : null
+
+            QGCComboBox {
+                id: inputDevice
+                visible: Boolean(deviceLayout.radioJoystick)
+                model: [qsTr("USB or Bluetooth joystick"), qsTr("Radio RC (gimbal only)")]
+                Component.onCompleted: currentIndex = joystickManager.activeJoystick && !deviceLayout.radioJoystick?.enabled ? 0 : 1
+            }
+
+            Loader {
+                Layout.fillWidth: true
+                sourceComponent: inputDevice.currentIndex === 1 && deviceLayout.radioJoystick
+                                 ? radioPage
+                                 : (joystickManager.activeJoystick ? hardwarePage : noJoysticksComponent)
+            }
+
+            Component {
+                id: radioPage
+
+                RadioJoystickSetup {
+                    joystick: deviceLayout.radioJoystick
+                    vehicleArmed: deviceLayout.activeVehicle ? deviceLayout.activeVehicle.armed : false
+                }
+            }
+        }
+    }
+
+    Component {
+        id: hardwarePage
 
         ColumnLayout {
             id: root
@@ -88,7 +124,7 @@ SetupPage {
             Loader {
                 id: remoteControlCalibrationLoader
                 Layout.fillWidth: true
-                sourceComponent: activeJoystick && !activeVehicle.armed ? remoteControlCalibrationComponent : null
+                sourceComponent: activeJoystick && activeVehicle && !activeVehicle.armed ? remoteControlCalibrationComponent : null
             }
 
             Component {
@@ -186,8 +222,6 @@ SetupPage {
     Component {
         id: noJoysticksComponent
         QGCLabel {
-            width: availableWidth
-            height: availableHeight
             text: qsTr("No joysticks or gamepads detected.")
             wrapMode: Text.WordWrap
         }

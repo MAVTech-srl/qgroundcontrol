@@ -2,6 +2,7 @@
 
 #include <QtCore/QtMath>
 #include <algorithm>
+#include <utility>
 
 #include "QGCLoggingCategory.h"
 
@@ -196,7 +197,23 @@ int Payload::setAttitude(double pitchDeg, double yawDeg)
 
 int Payload::setRate(double pitchRateDegS, double yawRateDegS)
 {
-    return static_cast<int>(_dispatch(PayloadTypes::Feature::AttitudeRate, [pitchRateDegS, yawRateDegS](PayloadBackend& backend) { return backend.setRate(pitchRateDegS, yawRateDegS); }));
+    const bool stopping = pitchRateDegS == 0.0 && yawRateDegS == 0.0;
+    // Stop the backend that received the motion command, even if a different backend is now preferred.
+    if (stopping && _rateBackend) {
+        return static_cast<int>(std::exchange(_rateBackend, nullptr)->setRate(0.0, 0.0));
+    }
+
+    return static_cast<int>(_dispatch(PayloadTypes::Feature::AttitudeRate, [&](PayloadBackend& backend) {
+        if (_rateBackend && _rateBackend != &backend) {
+            std::exchange(_rateBackend, nullptr)->setRate(0.0, 0.0);
+        }
+        const auto result = backend.setRate(pitchRateDegS, yawRateDegS);
+        if (!stopping &&
+            (result == PayloadTypes::CommandResult::Accepted || result == PayloadTypes::CommandResult::ProtocolError)) {
+            _rateBackend = &backend;
+        }
+        return result;
+    }));
 }
 
 int Payload::onScreenControl(float panPct, float tiltPct, bool clickAndPoint, bool clickAndDrag)

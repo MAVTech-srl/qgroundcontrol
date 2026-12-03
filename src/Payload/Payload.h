@@ -95,6 +95,7 @@ private:
     bool _supports(PayloadTypes::Feature feature) const;
     PayloadBackend* _availableBackend(PayloadTypes::Feature feature) const;
     PayloadBackend* _lastAvailableBackend = nullptr;
+    PayloadBackend* _rateBackend = nullptr;
     QList<PayloadBackend*> _backends;
 
     template <typename Function> PayloadTypes::CommandResult _dispatch(PayloadTypes::Feature feature, Function&& function);

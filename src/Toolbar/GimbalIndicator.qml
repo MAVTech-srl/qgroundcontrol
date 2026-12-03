@@ -291,7 +291,8 @@ Item {
                 LabelledFactTextField {
                     label:      qsTr("Joystick buttons speed:")
                     fact:       _gimbalControllerSettings.joystickButtonsSpeed
-                    enabled:    joystickButtonsAvailable && _gimbalControllerSettings.userVisible
+                    enabled:    (joystickButtonsAvailable || (activeVehicle && activeVehicle.payloadManager?.radioJoystick?.enabled)) &&
+                                _gimbalControllerSettings.userVisible
                 }
 
                 FactCheckBoxSlider {

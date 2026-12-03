@@ -13,6 +13,7 @@ ColumnLayout {
 
     required property var joystick
     required property var controller
+    property bool radioInput: false
 
     property int _maxButtons: 64
 
@@ -20,6 +21,7 @@ ColumnLayout {
         Layout.preferredWidth: parent.width
         wrapMode: Text.WordWrap
         text: qsTr("Multiple buttons that have the same action must be pressed simultaneously to invoke the action.")
+        visible: !radioInput
     }
 
     RowLayout {
@@ -34,13 +36,27 @@ ColumnLayout {
             let buttonActions = joystick.buttonActions
             for (let i = 0; i < joystick.buttonCount; i++) {
                 if (buttonActions[i] !== joystick.buttonActionNone) {
-                    assignedButtonModel.append( { "buttonIndex": i, "buttonAction": buttonActions[i], "repeat": joystick.getButtonRepeat(i) } )
+                    const buttonName = radioInput ? joystick.channelLabels[i] : String(i)
+                    assignedButtonModel.append({ "buttonName": buttonName, "buttonAction": buttonActions[i],
+                                                 "repeat": !radioInput && joystick.getButtonRepeat(i) })
                 }
             }
         }
 
         Component.onCompleted: _rebuildAssignedButtonModel()
-        Connections { target: joystick; function onButtonActionsChanged() { buttonAssignmentRow._rebuildAssignedButtonModel() } }
+        Connections {
+            target: joystick
+            function onButtonActionsChanged() {
+                buttonAssignmentRow._rebuildAssignedButtonModel()
+                buttonActionCombo._findCurrentButtonAction()
+                buttonAssignmentRow._updateActiveLow()
+            }
+        }
+
+        function _updateActiveLow() {
+            if (radioInput)
+                activeLowCheck.checked = joystick.buttonActiveLow(selectedButtonIndex)
+        }
 
         ListModel {
             id: assignedButtonModel
@@ -48,7 +64,7 @@ ColumnLayout {
 
         QGCComboBox {
             id: buttonIndexCombo
-            model: joystick.buttonCount
+            model: radioInput ? joystick.channelLabels : joystick.buttonCount
 
             onActivated: (index) => { buttonAssignmentRow.selectedButtonIndex = index }
         }
@@ -69,19 +85,36 @@ ColumnLayout {
             }
 
             Component.onCompleted: _findCurrentButtonAction()
-            Connections { target: buttonAssignmentRow; function onSelectedButtonIndexChanged() { buttonActionCombo._findCurrentButtonAction() } }
+            Connections {
+                target: buttonAssignmentRow
+                function onSelectedButtonIndexChanged() {
+                    buttonActionCombo._findCurrentButtonAction()
+                    buttonAssignmentRow._updateActiveLow()
+                }
+            }
         }
 
         QGCCheckBox {
             text: qsTr("Repeat")
-            checked: joystick.getButtonRepeat(buttonAssignmentRow.selectedButtonIndex)
-            enabled: buttonActionCombo.currentIndex === -1 ? false : (joystick.assignableActions.get(buttonActionCombo.currentIndex) ? joystick.assignableActions.get(buttonActionCombo.currentIndex).canRepeat : false)
+            visible: !radioInput
+            checked: !radioInput && joystick.getButtonRepeat(buttonAssignmentRow.selectedButtonIndex)
+            enabled: !radioInput && buttonActionCombo.currentIndex !== -1 &&
+                     Boolean(joystick.assignableActions.get(buttonActionCombo.currentIndex)?.canRepeat)
 
             onClicked: {
                 joystick.setButtonRepeat(buttonAssignmentRow.selectedButtonIndex, checked)
                 buttonAssignmentRow._rebuildAssignedButtonModel()
             }
         }
+    }
+
+    QGCCheckBox {
+        id: activeLowCheck
+        visible: radioInput
+        text: qsTr("Pressed when channel is low")
+
+        Component.onCompleted: buttonAssignmentRow._updateActiveLow()
+        onClicked: joystick.setButtonActiveLow(buttonAssignmentRow.selectedButtonIndex, checked)
     }
 
     GridLayout {
@@ -92,7 +125,7 @@ ColumnLayout {
 
         Repeater {
             model: buttonAssignmentRow._assignedButtonModel
-            QGCLabel { text: buttonIndex }
+            QGCLabel { text: buttonName }
         }
         Repeater {
             model: buttonAssignmentRow._assignedButtonModel

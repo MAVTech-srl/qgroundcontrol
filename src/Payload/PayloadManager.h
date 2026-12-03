@@ -5,6 +5,7 @@
 
 #include "Payload.h"
 
+class RadioJoystick;
 class Vehicle;
 
 class PayloadManager : public QObject
@@ -12,9 +13,11 @@ class PayloadManager : public QObject
     Q_OBJECT
     QML_ELEMENT
     QML_UNCREATABLE("")
+    Q_MOC_INCLUDE("RadioJoystick.h")
 
     Q_PROPERTY(Payload* activePayload READ activePayload NOTIFY activePayloadChanged)
     Q_PROPERTY(Payload* payload READ payload CONSTANT)
+    Q_PROPERTY(RadioJoystick* radioJoystick READ radioJoystick CONSTANT)
 
 public:
     explicit PayloadManager(Vehicle* vehicle);
@@ -23,6 +26,7 @@ public:
     Payload* activePayload();
 
     Payload* payload() const { return _payload; }
+    RadioJoystick* radioJoystick() const { return _radioJoystick; }
 
     void centerPayload();
     void setPayloadYawLock(bool lock);
@@ -39,6 +43,7 @@ private:
 
     Vehicle* _vehicle = nullptr;
     Payload* _payload = nullptr;
+    RadioJoystick* _radioJoystick = nullptr;
     double _pitchRate = 0.0;
     double _yawRate = 0.0;
 };

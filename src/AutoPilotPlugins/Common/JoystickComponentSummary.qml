@@ -12,6 +12,7 @@ Item {
 
     readonly property var _activeVehicle: QGroundControl.multiVehicleManager.activeVehicle
     readonly property var _activeJoystick: joystickManager.activeJoystick
+    readonly property var _radioJoystick: _activeVehicle ? _activeVehicle.payloadManager?.radioJoystick : null
 
     ColumnLayout {
         id: mainLayout
@@ -21,11 +22,21 @@ Item {
         VehicleSummaryRow {
             labelText: qsTr("Status")
             valueText: {
+                if (_radioJoystick?.enabled) {
+                    return _radioJoystick.inputAvailable ? qsTr("Radio RC enabled") : qsTr("Waiting for RC channels")
+                }
+                if (!_activeJoystick && _radioJoystick?.inputAvailable) return qsTr("Radio RC available")
                 if (!_activeJoystick) return qsTr("No joystick detected")
                 if (_activeJoystick.axisCount === 0) return qsTr("Buttons only")
                 if (!_activeJoystick.requiresCalibration) return qsTr("Ready")
                 return _activeJoystick.settings.calibrated.rawValue ? qsTr("Calibrated") : qsTr("Needs calibration")
             }
+        }
+
+        VehicleSummaryRow {
+            visible: Boolean(_radioJoystick?.enabled)
+            labelText: qsTr("Radio RC controls")
+            valueText: qsTr("Gimbal only")
         }
 
         VehicleSummaryRow {

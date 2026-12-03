@@ -80,12 +80,13 @@ PayloadTypes::CommandResult SiyiA8PayloadBackend::setRate(double pitchRateDegS, 
     }
     _pitchRate = pitchRateDegS;
     _yawRate = yawRateDegS;
+    if (qFuzzyIsNull(_pitchRate) && qFuzzyIsNull(_yawRate)) {
+        _rateTimer.stop();
+    }
     if (!_sendPacket(_ratePacket(_yawRate, _pitchRate))) {
         return PayloadTypes::CommandResult::ProtocolError;
     }
-    if (qFuzzyIsNull(_pitchRate) && qFuzzyIsNull(_yawRate)) {
-        _rateTimer.stop();
-    } else {
+    if (!qFuzzyIsNull(_pitchRate) || !qFuzzyIsNull(_yawRate)) {
         _rateTimer.start();
     }
     return PayloadTypes::CommandResult::Accepted;
@@ -106,8 +107,7 @@ PayloadTypes::CommandResult SiyiA8PayloadBackend::center()
     return PayloadTypes::CommandResult::Accepted;
 }
 
-PayloadTypes::CommandResult SiyiA8PayloadBackend::onScreenControl(float panPct, float tiltPct, bool clickAndPoint,
-                                                                  bool clickAndDrag)
+PayloadTypes::CommandResult SiyiA8PayloadBackend::onScreenControl(float panPct, float tiltPct, bool clickAndPoint, bool clickAndDrag)
 {
     GimbalControllerSettings* const settings = SettingsManager::instance()->gimbalControllerSettings();
     const double pitch = std::isfinite(_pitchDeg) ? _pitchDeg : 0.0;

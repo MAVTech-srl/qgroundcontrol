@@ -3,6 +3,7 @@
 #include "GimbalControllerSettings.h"
 #include "MavlinkPayloadBackend.h"
 #include "QGCLoggingCategory.h"
+#include "RadioJoystick.h"
 #include "SettingsManager.h"
 #include "SiyiA8PayloadBackend.h"
 #include "Vehicle.h"
@@ -15,6 +16,16 @@ PayloadManager::PayloadManager(Vehicle* vehicle) : QObject(vehicle), _vehicle(ve
     _payload->addBackend(new MavlinkPayloadBackend(_vehicle));
     _payload->addBackend(new SiyiA8PayloadBackend(_vehicle));
     connect(_payload, &Payload::availableChanged, this, &PayloadManager::_refreshActivePayload);
+    if (_vehicle) {
+        _radioJoystick = new RadioJoystick(*_vehicle, *_payload, this);
+        connect(_radioJoystick, &RadioJoystick::enabledChanged, this, [this]() {
+            if (_radioJoystick->enabled() && (_pitchRate != 0.0 || _yawRate != 0.0)) {
+                _pitchRate = 0.0;
+                _yawRate = 0.0;
+                _payload->setRate(0.0, 0.0);
+            }
+        });
+    }
 }
 
 PayloadManager::~PayloadManager()
@@ -34,6 +45,9 @@ void PayloadManager::_refreshActivePayload()
 
 void PayloadManager::centerPayload()
 {
+    if (_radioJoystick && _radioJoystick->enabled()) {
+        return;
+    }
     if (Payload* active = activePayload()) {
         active->center();
     }
@@ -48,6 +62,9 @@ void PayloadManager::setPayloadYawLock(bool lock)
 
 void PayloadManager::payloadPitchStart(int direction)
 {
+    if (_radioJoystick && _radioJoystick->enabled()) {
+        return;
+    }
     _pitchRate = direction * SettingsManager::instance()->gimbalControllerSettings()->joystickButtonsSpeed()->rawValue().toDouble();
     if (Payload* active = activePayload()) {
         active->setRate(_pitchRate, _yawRate);
@@ -56,6 +73,9 @@ void PayloadManager::payloadPitchStart(int direction)
 
 void PayloadManager::payloadYawStart(int direction)
 {
+    if (_radioJoystick && _radioJoystick->enabled()) {
+        return;
+    }
     _yawRate = direction * SettingsManager::instance()->gimbalControllerSettings()->joystickButtonsSpeed()->rawValue().toDouble();
     if (Payload* active = activePayload()) {
         active->setRate(_pitchRate, _yawRate);
@@ -64,6 +84,9 @@ void PayloadManager::payloadYawStart(int direction)
 
 void PayloadManager::payloadPitchStop()
 {
+    if (_radioJoystick && _radioJoystick->enabled()) {
+        return;
+    }
     _pitchRate = 0.0;
     if (Payload* active = activePayload()) {
         active->setRate(0.0, _yawRate);
@@ -72,6 +95,9 @@ void PayloadManager::payloadPitchStop()
 
 void PayloadManager::payloadYawStop()
 {
+    if (_radioJoystick && _radioJoystick->enabled()) {
+        return;
+    }
     _yawRate = 0.0;
     if (Payload* active = activePayload()) {
         active->setRate(_pitchRate, 0.0);
