@@ -3,6 +3,7 @@
 #include <QtCore/QObject>
 #include <QtCore/QStringList>
 #include <QtCore/QTimer>
+#include <QtCore/QVariantList>
 #include <QtQmlIntegration/QtQmlIntegration>
 #include <array>
 
@@ -19,14 +20,9 @@ class RadioJoystick : public QObject
     Q_PROPERTY(bool inputAvailable READ inputAvailable NOTIFY channelValuesChanged)
     Q_PROPERTY(QList<int> channelValues READ channelValues NOTIFY channelValuesChanged)
     Q_PROPERTY(QStringList channelLabels READ channelLabels CONSTANT)
-    Q_PROPERTY(int buttonCount READ buttonCount CONSTANT)
-    Q_PROPERTY(QStringList buttonActions READ buttonActions NOTIFY buttonActionsChanged)
-    Q_PROPERTY(QStringList assignableActionTitles READ assignableActionTitles CONSTANT)
-    Q_PROPERTY(QString buttonActionNone READ buttonActionNone CONSTANT)
-    Q_PROPERTY(int pitchChannel READ pitchChannel NOTIFY axisMappingsChanged)
-    Q_PROPERTY(int yawChannel READ yawChannel NOTIFY axisMappingsChanged)
-    Q_PROPERTY(bool pitchReversed READ pitchReversed NOTIFY axisMappingsChanged)
-    Q_PROPERTY(bool yawReversed READ yawReversed NOTIFY axisMappingsChanged)
+    Q_PROPERTY(QStringList buttonActionTitles READ buttonActionTitles CONSTANT)
+    Q_PROPERTY(QVariantList axisMappings READ axisMappings NOTIFY axisMappingsChanged)
+    Q_PROPERTY(QVariantList buttonMappings READ buttonMappings NOTIFY buttonMappingsChanged)
 
 public:
     RadioJoystick(Vehicle& vehicle, Payload& payload, QObject* parent);
@@ -41,68 +37,62 @@ public:
 
     QStringList channelLabels() const;
 
-    int buttonCount() const { return _channelCount; }
-
-    QStringList buttonActions() const;
-    QStringList assignableActionTitles() const;
-
-    QString buttonActionNone() const { return tr("No Action"); }
-
-    int pitchChannel() const { return _pitchChannel; }
-
-    int yawChannel() const { return _yawChannel; }
-
-    bool pitchReversed() const { return _pitchReversed; }
-
-    bool yawReversed() const { return _yawReversed; }
-
-    Q_INVOKABLE void setButtonAction(int button, const QString& title);
-    Q_INVOKABLE bool buttonActiveLow(int button) const;
-    Q_INVOKABLE void setButtonActiveLow(int button, bool activeLow);
-    Q_INVOKABLE void setAxisMapping(bool pitch, int channel, bool reversed);
-
-signals:
-    void enabledChanged();
-    void channelValuesChanged();
-    void buttonActionsChanged();
-    void axisMappingsChanged();
-
-private:
-    enum class ButtonAction
+    enum Axis
     {
-        None,
+        Pitch,
+        Yaw
+    };
+
+    enum ButtonAction
+    {
         PitchUp,
         PitchDown,
         YawLeft,
         YawRight,
-        Center,
-        Count
+        CenterPitchYaw,
+        LookDown,
+        ButtonActionCount
     };
 
+    QStringList buttonActionTitles() const;
+    QVariantList axisMappings() const;
+    QVariantList buttonMappings() const;
+
+    Q_INVOKABLE void setAxisMapping(int action, int input, int channel, bool reversed);
+    Q_INVOKABLE void setButtonMapping(int action, int input, int channel, bool activeLow);
+
+signals:
+    void enabledChanged();
+    void channelValuesChanged();
+    void buttonMappingsChanged();
+    void axisMappingsChanged();
+
+private:
     static constexpr int _channelCount = 18;
+    static constexpr int _inputCount = 2;
+    // A negative channel number reverses an axis or makes a button active low.
+    using Bindings = std::array<int, _inputCount>;
 
     void _loadSettings();
     void _saveSettings() const;
+    bool _setMapping(Bindings& bindings, int input, int channel, bool inverted);
     void _channelsReceived(const QList<int>& values);
     void _checkReceiver();
     bool _receiverHealthy() const;
     void _clearInput();
     void _stop();
     bool _channelValid(int channel) const;
-    double _axisValue(int channel, bool reversed) const;
+    double _axisValue(int binding) const;
+    double _axisValue(const Bindings& bindings) const;
 
     Vehicle& _vehicle;
     Payload& _payload;
     QString _settingsGroup;
     QList<int> _channelValues;
     QTimer _inputTimeout;
-    std::array<ButtonAction, _channelCount> _buttonActions{};
-    std::array<bool, _channelCount> _buttonActiveLow{};
-    std::array<bool, _channelCount> _pressed{};
-    int _pitchChannel = 0;
-    int _yawChannel = 0;
-    bool _pitchReversed = false;
-    bool _yawReversed = false;
+    std::array<Bindings, 2> _axisMappings{};
+    std::array<Bindings, ButtonActionCount> _buttonMappings{};
+    std::array<std::array<bool, _inputCount>, ButtonActionCount> _pressed{};
     bool _enabled = false;
     bool _waitingForNeutral = true;
     double _pitchRate = 0.0;

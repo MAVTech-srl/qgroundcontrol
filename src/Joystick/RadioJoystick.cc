@@ -18,6 +18,29 @@ constexpr int kAxisDeadband = 50;
 constexpr int kAxisTravel = 500;
 constexpr int kButtonThreshold = 200;
 constexpr int kButtonReleaseThreshold = 125;
+
+template <typename Mappings>
+QVariantList serializedMappings(const Mappings& mappings)
+{
+    QVariantList values;
+    for (const auto& action : mappings) {
+        for (int binding : action) {
+            values.append(binding);
+        }
+    }
+    return values;
+}
+
+template <typename Mappings>
+void loadMappings(Mappings& mappings, const QVariantList& values, int channelCount)
+{
+    qsizetype i = 0;
+    for (auto& action : mappings) {
+        for (int& binding : action) {
+            binding = std::clamp(values.value(i++).toInt(), -channelCount, channelCount);
+        }
+    }
+}
 }  // namespace
 
 RadioJoystick::RadioJoystick(Vehicle& vehicle, Payload& payload, QObject* parent)
@@ -44,7 +67,6 @@ RadioJoystick::RadioJoystick(Vehicle& vehicle, Payload& payload, QObject* parent
     connect(&payload, &Payload::availableChanged, this, &RadioJoystick::_stop);
     connect(MultiVehicleManager::instance(), &MultiVehicleManager::activeVehicleChanged, this, [this](Vehicle* active) {
         if (active != &_vehicle) {
-            setEnabled(false);
             _clearInput();
         }
     });
@@ -57,6 +79,7 @@ void RadioJoystick::setEnabled(bool enabled)
     }
     _stop();
     _enabled = enabled;
+    _saveSettings();
     emit enabledChanged();
 }
 
@@ -69,87 +92,87 @@ QStringList RadioJoystick::channelLabels() const
     return labels;
 }
 
-QStringList RadioJoystick::assignableActionTitles() const
+QStringList RadioJoystick::buttonActionTitles() const
 {
-    return {buttonActionNone(), tr("Gimbal Up"),    tr("Gimbal Down"),
-            tr("Gimbal Left"),  tr("Gimbal Right"), tr("Gimbal Center")};
+    return {tr("Gimbal Slew Up"),    tr("Gimbal Slew Down"),   tr("Gimbal Slew Left"),
+            tr("Gimbal Slew Right"), tr("Gimbal Center Pitch+Yaw"), tr("Gimbal 90° Down")};
 }
 
-QStringList RadioJoystick::buttonActions() const
+QVariantList RadioJoystick::axisMappings() const
 {
-    const QStringList titles = assignableActionTitles();
-    QStringList actions;
-    for (ButtonAction action : _buttonActions) {
-        actions.append(titles.at(static_cast<int>(action)));
-    }
-    return actions;
+    return serializedMappings(_axisMappings);
 }
 
-void RadioJoystick::setButtonAction(int button, const QString& title)
+QVariantList RadioJoystick::buttonMappings() const
 {
-    const qsizetype actionIndex = assignableActionTitles().indexOf(title);
-    if (button < 0 || button >= _channelCount || actionIndex < 0 || _vehicle.armed()) {
-        return;
+    return serializedMappings(_buttonMappings);
+}
+
+bool RadioJoystick::_setMapping(Bindings& bindings, int input, int channel, bool inverted)
+{
+    if (input < 0 || input >= _inputCount || channel < 0 || channel > _channelCount || _vehicle.armed()) {
+        return false;
     }
-    const auto action = static_cast<ButtonAction>(actionIndex);
-    if (_buttonActions[button] == action) {
-        return;
+    const int binding = inverted ? -channel : channel;
+    if (bindings[input] == binding) {
+        return false;
     }
     _stop();
-    _buttonActions[button] = action;
+    const int otherInput = 1 - input;
+    if (std::abs(bindings[otherInput]) == channel) {
+        bindings[otherInput] = 0;
+    }
+    bindings[input] = binding;
     _saveSettings();
-    emit buttonActionsChanged();
+    return true;
 }
 
-bool RadioJoystick::buttonActiveLow(int button) const
+void RadioJoystick::setAxisMapping(int action, int input, int channel, bool reversed)
 {
-    return button >= 0 && button < _channelCount && _buttonActiveLow[button];
+    if (action >= 0 && action < static_cast<int>(_axisMappings.size()) &&
+        _setMapping(_axisMappings[action], input, channel, reversed)) {
+        emit axisMappingsChanged();
+    }
 }
 
-void RadioJoystick::setButtonActiveLow(int button, bool activeLow)
+void RadioJoystick::setButtonMapping(int action, int input, int channel, bool activeLow)
 {
-    if (button < 0 || button >= _channelCount || _buttonActiveLow[button] == activeLow || _vehicle.armed()) {
-        return;
+    if (action >= 0 && action < ButtonActionCount && _setMapping(_buttonMappings[action], input, channel, activeLow)) {
+        emit buttonMappingsChanged();
     }
-    _stop();
-    _buttonActiveLow[button] = activeLow;
-    _saveSettings();
-    emit buttonActionsChanged();
-}
-
-void RadioJoystick::setAxisMapping(bool pitch, int channel, bool reversed)
-{
-    if (channel < 0 || channel > _channelCount || _vehicle.armed()) {
-        return;
-    }
-    int& mappedChannel = pitch ? _pitchChannel : _yawChannel;
-    bool& mappedReverse = pitch ? _pitchReversed : _yawReversed;
-    if (mappedChannel == channel && mappedReverse == reversed) {
-        return;
-    }
-    _stop();
-    mappedChannel = channel;
-    mappedReverse = reversed;
-    _saveSettings();
-    emit axisMappingsChanged();
 }
 
 void RadioJoystick::_loadSettings()
 {
     QSettings settings;
     settings.beginGroup(_settingsGroup);
-    _pitchChannel = std::clamp(settings.value(QStringLiteral("pitchChannel")).toInt(), 0, _channelCount);
-    _yawChannel = std::clamp(settings.value(QStringLiteral("yawChannel")).toInt(), 0, _channelCount);
-    _pitchReversed = settings.value(QStringLiteral("pitchReversed")).toBool();
-    _yawReversed = settings.value(QStringLiteral("yawReversed")).toBool();
-    const QVariantList actions = settings.value(QStringLiteral("buttonActions")).toList();
-    const QVariantList activeLow = settings.value(QStringLiteral("buttonActiveLow")).toList();
-    for (int button = 0; button < _channelCount; ++button) {
-        const int action = actions.value(button).toInt();
-        if (action >= 0 && action < static_cast<int>(ButtonAction::Count)) {
-            _buttonActions[button] = static_cast<ButtonAction>(action);
+    _enabled = settings.value(QStringLiteral("enabled")).toBool();
+    if (settings.contains(QStringLiteral("axisMappings"))) {
+        loadMappings(_axisMappings, settings.value(QStringLiteral("axisMappings")).toList(), _channelCount);
+    } else {
+        const int pitch = std::clamp(settings.value(QStringLiteral("pitchChannel")).toInt(), 0, _channelCount);
+        const int yaw = std::clamp(settings.value(QStringLiteral("yawChannel")).toInt(), 0, _channelCount);
+        _axisMappings[Pitch][0] = settings.value(QStringLiteral("pitchReversed")).toBool() ? -pitch : pitch;
+        _axisMappings[Yaw][0] = settings.value(QStringLiteral("yawReversed")).toBool() ? -yaw : yaw;
+    }
+    if (settings.contains(QStringLiteral("buttonMappings"))) {
+        loadMappings(_buttonMappings, settings.value(QStringLiteral("buttonMappings")).toList(), _channelCount);
+        return;
+    }
+
+    const QVariantList legacyActions = settings.value(QStringLiteral("buttonActions")).toList();
+    const QVariantList legacyActiveLow = settings.value(QStringLiteral("buttonActiveLow")).toList();
+    for (int channel = 1; channel <= _channelCount; ++channel) {
+        // Old settings listed an action per channel, with zero meaning no action.
+        const int legacyAction = legacyActions.value(channel - 1).toInt();
+        if (legacyAction <= 0 || legacyAction > CenterPitchYaw + 1) {
+            continue;
         }
-        _buttonActiveLow[button] = activeLow.value(button).toBool();
+        auto& bindings = _buttonMappings[legacyAction - 1];
+        const auto freeInput = std::find(bindings.begin(), bindings.end(), 0);
+        if (freeInput != bindings.end()) {
+            *freeInput = legacyActiveLow.value(channel - 1).toBool() ? -channel : channel;
+        }
     }
 }
 
@@ -157,18 +180,9 @@ void RadioJoystick::_saveSettings() const
 {
     QSettings settings;
     settings.beginGroup(_settingsGroup);
-    settings.setValue(QStringLiteral("pitchChannel"), _pitchChannel);
-    settings.setValue(QStringLiteral("yawChannel"), _yawChannel);
-    settings.setValue(QStringLiteral("pitchReversed"), _pitchReversed);
-    settings.setValue(QStringLiteral("yawReversed"), _yawReversed);
-    QVariantList actions;
-    QVariantList activeLow;
-    for (int button = 0; button < _channelCount; ++button) {
-        actions.append(static_cast<int>(_buttonActions[button]));
-        activeLow.append(_buttonActiveLow[button]);
-    }
-    settings.setValue(QStringLiteral("buttonActions"), actions);
-    settings.setValue(QStringLiteral("buttonActiveLow"), activeLow);
+    settings.setValue(QStringLiteral("enabled"), _enabled);
+    settings.setValue(QStringLiteral("axisMappings"), axisMappings());
+    settings.setValue(QStringLiteral("buttonMappings"), buttonMappings());
 }
 
 void RadioJoystick::_channelsReceived(const QList<int>& values)
@@ -186,54 +200,69 @@ void RadioJoystick::_channelsReceived(const QList<int>& values)
         _channelValues = values;
         emit channelValuesChanged();
     }
-    if (!_enabled || !_payload.supportsRate()) {
+    if (!_enabled || !_payload.available()) {
         return;
     }
-    if (!_channelValid(_pitchChannel) || !_channelValid(_yawChannel)) {
-        _stop();
-        return;
+    for (const auto& bindings : _axisMappings) {
+        for (int binding : bindings) {
+            if (!_channelValid(std::abs(binding))) {
+                _stop();
+                return;
+            }
+        }
     }
 
-    std::array<bool, static_cast<int>(ButtonAction::Count)> held{};
-    bool centerPressed = false;
-    for (int button = 0; button < _channelCount; ++button) {
-        const ButtonAction action = _buttonActions[button];
-        if (action == ButtonAction::None) {
-            continue;
+    std::array<bool, ButtonActionCount> held{};
+    std::array<bool, ButtonActionCount> justPressed{};
+    for (int action = 0; action < ButtonActionCount; ++action) {
+        bool wasHeld = false;
+        for (int input = 0; input < _inputCount; ++input) {
+            const int binding = _buttonMappings[action][input];
+            if (binding == 0) {
+                continue;
+            }
+            const int channel = std::abs(binding);
+            if (!_channelValid(channel)) {
+                _stop();
+                return;
+            }
+            const int offset = _channelValues.at(channel - 1) - kCenter;
+            bool& pressed = _pressed[action][input];
+            const int threshold = pressed ? kButtonReleaseThreshold : kButtonThreshold;
+            wasHeld |= pressed;
+            pressed = (binding < 0 ? -offset : offset) >= threshold;
+            held[action] |= pressed;
         }
-        if (!_channelValid(button + 1)) {
-            _stop();
-            return;
-        }
-        const int offset = _channelValues.at(button) - kCenter;
-        const int threshold = _pressed[button] ? kButtonReleaseThreshold : kButtonThreshold;
-        const bool pressed = (_buttonActiveLow[button] ? -offset : offset) >= threshold;
-        centerPressed |= action == ButtonAction::Center && pressed && !_pressed[button];
-        _pressed[button] = pressed;
-        held[static_cast<int>(action)] |= pressed;
+        justPressed[action] = held[action] && !wasHeld;
     }
-    const auto isHeld = [&held](ButtonAction action) { return held[static_cast<int>(action)]; };
-    const double pitch = _axisValue(_pitchChannel, _pitchReversed);
-    const double yaw = _axisValue(_yawChannel, _yawReversed);
+    const double pitch = _axisValue(_axisMappings[Pitch]);
+    const double yaw = _axisValue(_axisMappings[Yaw]);
     if (_waitingForNeutral) {
         _waitingForNeutral =
             pitch != 0.0 || yaw != 0.0 || std::any_of(held.cbegin(), held.cend(), [](bool down) { return down; });
         return;
     }
-    if (isHeld(ButtonAction::Center)) {
-        if (centerPressed) {
-            _stop();
-            _payload.center();
+    if (held[CenterPitchYaw] || held[LookDown]) {
+        _stop();
+        if (held[CenterPitchYaw] != held[LookDown]) {
+            if (justPressed[CenterPitchYaw]) {
+                _payload.center();
+            } else if (justPressed[LookDown] && _payload.supportsAttitude()) {
+                _payload.setAttitude(-90.0, 0.0);
+            }
         }
+        return;
+    }
+    if (!_payload.supportsRate()) {
         return;
     }
 
     const double speed =
         SettingsManager::instance()->gimbalControllerSettings()->joystickButtonsSpeed()->rawValue().toDouble();
-    const bool up = isHeld(ButtonAction::PitchUp);
-    const bool down = isHeld(ButtonAction::PitchDown);
-    const bool left = isHeld(ButtonAction::YawLeft);
-    const bool right = isHeld(ButtonAction::YawRight);
+    const bool up = held[PitchUp];
+    const bool down = held[PitchDown];
+    const bool left = held[YawLeft];
+    const bool right = held[YawRight];
     const double pitchRate = speed * ((up || down) ? up - down : pitch);
     const double yawRate = speed * ((left || right) ? right - left : yaw);
     if (pitchRate != _pitchRate || yawRate != _yawRate) {
@@ -272,7 +301,7 @@ void RadioJoystick::_clearInput()
 void RadioJoystick::_stop()
 {
     _waitingForNeutral = true;
-    _pressed.fill(false);
+    _pressed = {};
     if (_pitchRate != 0.0 || _yawRate != 0.0) {
         _pitchRate = 0.0;
         _yawRate = 0.0;
@@ -289,13 +318,20 @@ bool RadioJoystick::_channelValid(int channel) const
     return value >= 800 && value <= 2200;
 }
 
-double RadioJoystick::_axisValue(int channel, bool reversed) const
+double RadioJoystick::_axisValue(int binding) const
 {
-    if (channel == 0) {
+    if (binding == 0) {
         return 0.0;
     }
-    const int offset = _channelValues.at(channel - 1) - kCenter;
+    const int offset = _channelValues.at(std::abs(binding) - 1) - kCenter;
     const double magnitude =
         std::clamp((std::abs(offset) - kAxisDeadband) / double(kAxisTravel - kAxisDeadband), 0.0, 1.0);
-    return ((offset < 0) != reversed) ? -magnitude : magnitude;
+    return ((offset < 0) != (binding < 0)) ? -magnitude : magnitude;
+}
+
+double RadioJoystick::_axisValue(const Bindings& bindings) const
+{
+    const double primary = _axisValue(bindings[0]);
+    const double secondary = _axisValue(bindings[1]);
+    return std::abs(primary) >= std::abs(secondary) ? primary : secondary;
 }

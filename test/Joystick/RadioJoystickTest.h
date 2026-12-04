@@ -8,4 +8,5 @@ class RadioJoystickTest : public VehicleTest
 
 private slots:
     void _gimbalRatesStopAndRequireNeutralAfterTelemetryLoss();
+    void _restoresMappingsAndEnableSetting();
 };
