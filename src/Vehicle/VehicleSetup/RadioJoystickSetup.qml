@@ -17,7 +17,11 @@ ColumnLayout {
     readonly property var channelLabels: [qsTr("Unassigned"), ...joystick.channelLabels]
     spacing: ScreenTools.defaultFontPixelHeight / 2
 
-    RowLayout {
+    Flow {
+        Layout.fillWidth: true
+        Layout.minimumWidth: 0
+        spacing: ScreenTools.defaultFontPixelWidth
+
         QGCCheckBox {
             text: qsTr("Enable radio joystick")
             checked: root.joystick.enabled
@@ -57,47 +61,39 @@ ColumnLayout {
             Repeater {
                 model: assignments.buttons ? root.joystick.buttonActionTitles : [qsTr("Gimbal pitch"), qsTr("Gimbal yaw")]
 
-                RowLayout {
+                GridLayout {
                     id: actionRow
                     required property int index
                     required property string modelData
-                    spacing: ScreenTools.defaultFontPixelWidth * 2
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    columnSpacing: ScreenTools.defaultFontPixelWidth * 2
+                    readonly property real bindingsWidth: firstBinding.implicitWidth + secondBinding.implicitWidth + columnSpacing
+                    readonly property bool singleRow: width >= actionLabel.Layout.preferredWidth + bindingsWidth + columnSpacing
+                    columns: singleRow ? 3 : (width >= bindingsWidth ? 2 : 1)
 
                     QGCLabel {
+                        id: actionLabel
                         Layout.preferredWidth: ScreenTools.defaultFontPixelWidth * 18
+                        Layout.minimumWidth: 0
+                        Layout.fillWidth: !actionRow.singleRow
+                        Layout.columnSpan: actionRow.singleRow ? 1 : actionRow.columns
                         text: actionRow.modelData
                         wrapMode: Text.WordWrap
                     }
 
-                    Repeater {
-                        model: 2
+                    BindingEditor {
+                        id: firstBinding
+                        action: actionRow.index
+                        input: 0
+                        Layout.fillWidth: actionRow.columns === 1
+                    }
 
-                        RowLayout {
-                            id: inputRow
-                            required property int index
-                            readonly property int mapping: assignments.mappings[actionRow.index * 2 + index] ?? 0
-                            spacing: ScreenTools.defaultFontPixelWidth
-
-                            function setMapping(channel, inverted) {
-                                if (assignments.buttons)
-                                    root.joystick.setButtonMapping(actionRow.index, index, channel, inverted)
-                                else
-                                    root.joystick.setAxisMapping(actionRow.index, index, channel, inverted)
-                            }
-
-                            QGCComboBox {
-                                model: root.channelLabels
-                                currentIndex: Math.abs(inputRow.mapping)
-                                onActivated: (channel) => inputRow.setMapping(channel, inputRow.mapping < 0)
-                            }
-
-                            QGCCheckBox {
-                                text: assignments.buttons ? qsTr("Active low") : qsTr("Reverse")
-                                checked: inputRow.mapping < 0
-                                enabled: inputRow.mapping !== 0
-                                onClicked: inputRow.setMapping(Math.abs(inputRow.mapping), checked)
-                            }
-                        }
+                    BindingEditor {
+                        id: secondBinding
+                        action: actionRow.index
+                        input: 1
+                        Layout.fillWidth: actionRow.columns === 1
                     }
                 }
             }
@@ -111,5 +107,38 @@ ColumnLayout {
         channelValues: root.joystick.channelValues
         channelValueMin: 1000
         channelValueMax: 2000
+    }
+
+    component BindingEditor: RowLayout {
+        id: bindingEditor
+
+        required property int action
+        required property int input
+        readonly property int mapping: assignments.mappings[action * 2 + input] ?? 0
+        Layout.minimumWidth: 0
+        spacing: ScreenTools.defaultFontPixelWidth
+
+        function setMapping(channel, inverted) {
+            if (assignments.buttons)
+                root.joystick.setButtonMapping(action, input, channel, inverted)
+            else
+                root.joystick.setAxisMapping(action, input, channel, inverted)
+        }
+
+        QGCComboBox {
+            Layout.minimumWidth: ScreenTools.defaultFontPixelWidth * 8
+            Layout.fillWidth: true
+            sizeToContents: true
+            model: root.channelLabels
+            currentIndex: Math.abs(bindingEditor.mapping)
+            onActivated: (channel) => bindingEditor.setMapping(channel, bindingEditor.mapping < 0)
+        }
+
+        QGCCheckBox {
+            text: assignments.buttons ? qsTr("Active low") : qsTr("Reverse")
+            checked: bindingEditor.mapping < 0
+            enabled: bindingEditor.mapping !== 0
+            onClicked: bindingEditor.setMapping(Math.abs(bindingEditor.mapping), checked)
+        }
     }
 }
