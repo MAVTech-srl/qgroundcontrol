@@ -230,6 +230,12 @@ double MavlinkPayloadBackend::absoluteYaw() const
     return gimbal ? gimbal->absoluteYaw()->rawValue().toDouble() : qQNaN();
 }
 
+double MavlinkPayloadBackend::zoomLevel() const
+{
+    MavlinkCameraControlInterface* camera = _camera();
+    return camera && camera->hasZoom() ? camera->zoomLevel() : qQNaN();
+}
+
 Gimbal* MavlinkPayloadBackend::_activeGimbal() const
 {
     return _vehicle && _vehicle->gimbalController() ? _vehicle->gimbalController()->activeGimbal() : nullptr;
@@ -268,9 +274,15 @@ void MavlinkPayloadBackend::_connectSignals()
         activeGimbalChanged();
     }
     if (cameraManager) {
-        connect(cameraManager, &QGCCameraManager::currentCameraChanged, this, [this]() {
+        const auto currentCameraChanged = [this, cameraManager]() {
             emit availabilityChanged();
             emit capabilitiesChanged();
-        });
+            if (MavlinkCameraControlInterface* camera = cameraManager->currentCameraInstance()) {
+                connect(camera, &MavlinkCameraControlInterface::zoomLevelChanged, this, &MavlinkPayloadBackend::stateChanged, Qt::UniqueConnection);
+            }
+            emit stateChanged();
+        };
+        connect(cameraManager, &QGCCameraManager::currentCameraChanged, this, currentCameraChanged);
+        currentCameraChanged();
     }
 }

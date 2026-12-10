@@ -38,6 +38,30 @@ Item {
         anchors.bottom: parent.bottom
         spacing:        ScreenTools.defaultFontPixelWidth / 2
 
+        ColumnLayout {
+            Layout.fillHeight: true
+            spacing: 0
+            visible: payload && payload.supportsZoom
+
+            QGCLabel {
+                Layout.alignment: Qt.AlignHCenter
+                text: qsTr("Zoom")
+                font.pointSize: ScreenTools.smallFontPointSize
+            }
+
+            QGCSlider {
+                objectName: "payloadIndicator_zoomSlider"
+                Layout.alignment: Qt.AlignHCenter
+                Layout.fillHeight: true
+                orientation: Qt.Vertical
+                to: 100
+                from: 0
+                value: Number.isFinite(payload.zoomLevel) ? payload.zoomLevel : 0
+                live: true
+                onMoved: payload.setZoomLevel(value)
+            }
+        }
+
         Column {
             anchors.top:    parent.top
             anchors.bottom: parent.bottom

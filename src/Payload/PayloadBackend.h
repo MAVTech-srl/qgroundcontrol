@@ -95,6 +95,8 @@ public:
 
     virtual double absoluteYaw() const { return qQNaN(); }
 
+    virtual double zoomLevel() const { return qQNaN(); }
+
     virtual double range() const { return qQNaN(); }
 
     virtual QGeoCoordinate targetCoordinate() const { return {}; }

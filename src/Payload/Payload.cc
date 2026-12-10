@@ -312,6 +312,19 @@ double Payload::absoluteYaw() const
     return qQNaN();
 }
 
+double Payload::zoomLevel() const
+{
+    for (PayloadBackend* backend : _backends) {
+        if (backend->isAvailable() && backend->supports(PayloadTypes::Feature::Zoom)) {
+            const double value = backend->zoomLevel();
+            if (std::isfinite(value)) {
+                return value;
+            }
+        }
+    }
+    return qQNaN();
+}
+
 bool Payload::yawLock() const
 {
     return false;

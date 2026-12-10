@@ -26,6 +26,7 @@ public:
     Payload* activePayload();
 
     Payload* payload() const { return _payload; }
+
     RadioJoystick* radioJoystick() const { return _radioJoystick; }
 
     void centerPayload();

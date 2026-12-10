@@ -38,6 +38,7 @@ public:
     double absolutePitch() const override;
     double bodyYaw() const override;
     double absoluteYaw() const override;
+    double zoomLevel() const override;
 
 private:
     Gimbal* _activeGimbal() const;

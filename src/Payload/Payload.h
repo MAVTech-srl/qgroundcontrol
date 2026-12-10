@@ -34,6 +34,7 @@ class Payload : public QObject
     Q_PROPERTY(double pitch READ pitch NOTIFY stateChanged)
     Q_PROPERTY(double bodyYaw READ bodyYaw NOTIFY stateChanged)
     Q_PROPERTY(double absoluteYaw READ absoluteYaw NOTIFY stateChanged)
+    Q_PROPERTY(double zoomLevel READ zoomLevel NOTIFY stateChanged)
     Q_PROPERTY(bool yawLock READ yawLock NOTIFY stateChanged)
     Q_PROPERTY(bool retracted READ retracted NOTIFY stateChanged)
     Q_PROPERTY(bool haveControl READ haveControl NOTIFY stateChanged)
@@ -65,6 +66,7 @@ public:
     double pitch() const;
     double bodyYaw() const;
     double absoluteYaw() const;
+    double zoomLevel() const;
     bool yawLock() const;
     bool retracted() const;
     bool haveControl() const;
