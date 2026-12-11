@@ -88,6 +88,12 @@ void PayloadTest::_mt11CommandPackets()
              QByteArray("55 66 01 02 00 00 00 07 64 64 3d cf"));
 }
 
+void PayloadTest::_mt11ZoomPackets()
+{
+    QCOMPARE(MT11PayloadBackend::_zoomPacket(0.0).mid(8, 2).toHex(), QByteArray("0100"));
+    QCOMPARE(MT11PayloadBackend::_zoomPacket(100.0).mid(8, 2).toHex(), QByteArray("1e00"));
+}
+
 void PayloadTest::_networkCaptureFailures_data()
 {
     QTest::addColumn<bool>("isSiyiA8");

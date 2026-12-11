@@ -39,6 +39,14 @@ MT11PayloadBackend::MT11PayloadBackend(Vehicle* vehicle, NetworkPayloadDiscovery
             _sendPacket(SiyiProtocol::recordingStatusRequest());
         }
     });
+    _zoomTimer.setInterval(500);
+    _zoomTimer.setSingleShot(true);
+    connect(&_zoomTimer, &QTimer::timeout, this, [this]() {
+        if (isAvailable() && _sendPacket(_zoomPacket(_pendingZoomLevel))) {
+            _zoomLevel = _pendingZoomLevel;
+            emit stateChanged();
+        }
+    });
     _rateTimer.setInterval(500);
     connect(&_rateTimer, &QTimer::timeout, this, [this]() {
         if (isAvailable()) {
@@ -60,6 +68,7 @@ bool MT11PayloadBackend::supports(PayloadTypes::Feature feature) const
         case PayloadTypes::Feature::Center:
         case PayloadTypes::Feature::Photo:
         case PayloadTypes::Feature::VideoRecording:
+        case PayloadTypes::Feature::Zoom:
             return true;
         default:
             return false;
@@ -151,6 +160,16 @@ PayloadTypes::CommandResult MT11PayloadBackend::takePhoto()
     return _sendPacket(packet) ? PayloadTypes::CommandResult::Accepted : PayloadTypes::CommandResult::ProtocolError;
 }
 
+PayloadTypes::CommandResult MT11PayloadBackend::setZoomLevel(double level)
+{
+    if (!isAvailable()) {
+        return PayloadTypes::CommandResult::NotConnected;
+    }
+    _pendingZoomLevel = std::clamp(level, 0.0, 100.0);
+    _zoomTimer.start();
+    return PayloadTypes::CommandResult::Accepted;
+}
+
 double MT11PayloadBackend::absoluteYaw() const
 {
     if (!std::isfinite(_yawDeg) || !_vehicle) {
@@ -185,6 +204,7 @@ void MT11PayloadBackend::_setAvailable(bool available)
     if (_available) {
         _recordingStatusTimer.start();
     } else {
+        _zoomTimer.stop();
         _recordingStatusTimer.stop();
         resetCaptureState();
         _rateTimer.stop();
@@ -245,6 +265,17 @@ QByteArray MT11PayloadBackend::_ratePacket(double yawRateDegS, double pitchRateD
     QByteArray packet = QByteArray::fromHex("55 66 01 02 00 00 00 07");
     packet.append(toRateByte(yawRateDegS));
     packet.append(toRateByte(pitchRateDegS));
+    SiyiProtocol::appendCrc(packet);
+    return packet;
+}
+
+QByteArray MT11PayloadBackend::_zoomPacket(double level)
+{
+    const int clampedLevel = std::clamp(qRound(level), 0, 100);
+    const int zoomValue = 1 + qRound(clampedLevel * 29.0 / 100.0);
+    QByteArray packet = QByteArray::fromHex("55 66 01 02 00 00 00 0F");
+    packet.append(static_cast<char>(zoomValue));
+    packet.append('\0');
     SiyiProtocol::appendCrc(packet);
     return packet;
 }

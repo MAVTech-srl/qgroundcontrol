@@ -33,12 +33,15 @@ public:
     PayloadTypes::CommandResult onScreenControl(float panPct, float tiltPct, bool clickAndPoint, bool clickAndDrag) override;
     PayloadTypes::CommandResult toggleVideoRecording() override;
     PayloadTypes::CommandResult takePhoto() override;
+    PayloadTypes::CommandResult setZoomLevel(double level) override;
 
     double absolutePitch() const override { return _pitchDeg; }
 
     double bodyYaw() const override { return _yawDeg; }
 
     double absoluteYaw() const override;
+
+    double zoomLevel() const override { return _zoomLevel; }
 
 private:
     void _identified(const QByteArray& hardwareIdPayload);
@@ -47,8 +50,10 @@ private:
     bool _sendPacket(const QByteArray& packet);
     static QByteArray _attitudePacket(double yawDeg, double pitchDeg);
     static QByteArray _ratePacket(double yawRateDegS, double pitchRateDegS);
+    static QByteArray _zoomPacket(double level);
 
     Vehicle* _vehicle = nullptr;
+    QTimer _zoomTimer;
     QTimer _rateTimer;
     QTimer _recordingStatusTimer;
     QUdpSocket _socket;
@@ -58,6 +63,8 @@ private:
     double _yawDeg = qQNaN();
     double _pitchRate = 0.0;
     double _yawRate = 0.0;
+    double _zoomLevel = 1.0;
+    double _pendingZoomLevel = 1.0;
 
     static constexpr quint16 _commandPort = 37260;
 };
