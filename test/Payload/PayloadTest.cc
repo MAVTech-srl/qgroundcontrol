@@ -76,6 +76,14 @@ void PayloadTest::_mt11HardwareIdDetection()
     QVERIFY(!MT11PayloadBackend::_identifyHardwareId(QByteArray("XX")));
 }
 
+void PayloadTest::_mt11CommandPackets()
+{
+    QCOMPARE(MT11PayloadBackend::_attitudePacket(30.0, -20.0).toHex(' '),
+             QByteArray("55 66 01 04 00 00 00 0e d4 fe 38 ff 85 cf"));
+    QCOMPARE(MT11PayloadBackend::_ratePacket(100.0, 100.0).toHex(' '),
+             QByteArray("55 66 01 02 00 00 00 07 64 64 3d cf"));
+}
+
 void PayloadTest::_routingFallback()
 {
     Payload payload;

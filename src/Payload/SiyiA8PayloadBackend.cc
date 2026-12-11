@@ -89,7 +89,7 @@ PayloadTypes::CommandResult SiyiA8PayloadBackend::center()
     if (!isAvailable()) {
         return PayloadTypes::CommandResult::NotConnected;
     }
-    static const QByteArray centerPacket = QByteArray::fromHex("556601010000000801d112");
+    static const QByteArray centerPacket = QByteArray::fromHex("55 66 01 01 00 00 00 08 01 D1 12");
     if (!_sendPacket(centerPacket)) {
         return PayloadTypes::CommandResult::ProtocolError;
     }
@@ -123,7 +123,7 @@ PayloadTypes::CommandResult SiyiA8PayloadBackend::toggleVideoRecording()
     if (!isAvailable()) {
         return PayloadTypes::CommandResult::NotConnected;
     }
-    static const QByteArray packet = QByteArray::fromHex("556601010000000c0276ee");
+    static const QByteArray packet = QByteArray::fromHex("55 66 01 01 00 00 00 0C 02 76 EE");
     return _sendPacket(packet) ? PayloadTypes::CommandResult::Accepted : PayloadTypes::CommandResult::ProtocolError;
 }
 
@@ -132,7 +132,7 @@ PayloadTypes::CommandResult SiyiA8PayloadBackend::takePhoto()
     if (!isAvailable()) {
         return PayloadTypes::CommandResult::NotConnected;
     }
-    static const QByteArray packet = QByteArray::fromHex("556601010000000c0034ce");
+    static const QByteArray packet = QByteArray::fromHex("55 66 01 01 00 00 00 0C 00 34 CE");
     return _sendPacket(packet) ? PayloadTypes::CommandResult::Accepted : PayloadTypes::CommandResult::ProtocolError;
 }
 
@@ -207,7 +207,7 @@ QByteArray SiyiA8PayloadBackend::_attitudePacket(double yawDeg, double pitchDeg)
         packet.append(static_cast<char>(raw & 0xFF));
         packet.append(static_cast<char>(raw >> 8));
     };
-    QByteArray packet = QByteArray::fromHex("556601040000000e");
+    QByteArray packet = QByteArray::fromHex("55 66 01 04 00 00 00 0E");
     appendAngle(packet, -yawDeg);
     appendAngle(packet, pitchDeg);
     _appendCrc(packet);
@@ -220,7 +220,7 @@ QByteArray SiyiA8PayloadBackend::_ratePacket(double yawRateDegS, double pitchRat
         const int clamped = std::isfinite(rate) ? std::clamp(qRound(rate), -100, 100) : 0;
         return static_cast<char>(static_cast<qint8>(clamped));
     };
-    QByteArray packet = QByteArray::fromHex("5566010200000007");
+    QByteArray packet = QByteArray::fromHex("55 66 01 02 00 00 00 07");
     packet.append(toRateByte(yawRateDegS));
     packet.append(toRateByte(pitchRateDegS));
     _appendCrc(packet);

@@ -1,5 +1,8 @@
 #pragma once
 
+#include <QtCore/QTimer>
+#include <QtNetwork/QUdpSocket>
+
 #include "PayloadBackend.h"
 
 class Vehicle;
@@ -24,11 +27,37 @@ public:
 
     bool supports(PayloadTypes::Feature feature) const override;
 
+    PayloadTypes::CommandResult setAttitude(double pitchDeg, double yawDeg) override;
+    PayloadTypes::CommandResult setRate(double pitchRateDegS, double yawRateDegS) override;
+    PayloadTypes::CommandResult center() override;
+    PayloadTypes::CommandResult onScreenControl(float panPct, float tiltPct, bool clickAndPoint, bool clickAndDrag) override;
+    PayloadTypes::CommandResult toggleVideoRecording() override;
+    PayloadTypes::CommandResult takePhoto() override;
+
+    double absolutePitch() const override { return _pitchDeg; }
+
+    double bodyYaw() const override { return _yawDeg; }
+
+    double absoluteYaw() const override;
+
 private:
     void _identified(const QByteArray& hardwareIdPayload);
     static bool _identifyHardwareId(const QByteArray& hardwareIdPayload);
     void _setAvailable(bool available);
+    bool _sendPacket(const QByteArray& packet);
+    static void _appendCrc(QByteArray& packet);
+    static QByteArray _attitudePacket(double yawDeg, double pitchDeg);
+    static QByteArray _ratePacket(double yawRateDegS, double pitchRateDegS);
 
+    Vehicle* _vehicle = nullptr;
+    QTimer _rateTimer;
+    QUdpSocket _socket;
     QString _host;
     bool _available = false;
+    double _pitchDeg = qQNaN();
+    double _yawDeg = qQNaN();
+    double _pitchRate = 0.0;
+    double _yawRate = 0.0;
+
+    static constexpr quint16 _commandPort = 37260;
 };

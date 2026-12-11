@@ -11,6 +11,7 @@ private slots:
     void _siyiRatePacket();
     void _siyiHardwareIdDetection();
     void _mt11HardwareIdDetection();
+    void _mt11CommandPackets();
     void _routingFallback();
     void _ambiguousCommandDoesNotRetry();
 };
