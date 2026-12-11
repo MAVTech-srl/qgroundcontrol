@@ -13,7 +13,7 @@ Item {
     anchors.bottom: parent.bottom
     width:          payloadIndicatorRow.width
 
-    property bool   showIndicator:              payload && payload.isNetwork && !(activeVehicle.gimbalController.activeGimbal)
+    property bool   showIndicator:              !!payload && payload.isNetwork && !!activeVehicle && !(activeVehicle.gimbalController && activeVehicle.gimbalController.activeGimbal)
 
     property var    activeVehicle:              QGroundControl.multiVehicleManager.activeVehicle
     property var    payload:                    activeVehicle ? activeVehicle.payloadManager.activePayload : null
@@ -29,6 +29,22 @@ Item {
     property var    settingsPanelVisible:       false
 
     property var _gimbalControllerSettings: QGroundControl.settingsManager.gimbalControllerSettings
+
+    function logVisibility(reason) {
+        console.info("[PayloadIndicator] " + reason
+                     + " activeVehicle=" + !!activeVehicle
+                     + " payloadManager=" + !!(activeVehicle && activeVehicle.payloadManager)
+                     + " payload=" + !!payload
+                     + " available=" + (payload ? payload.available : false)
+                     + " isNetwork=" + (payload ? payload.isNetwork : false)
+                     + " name=" + (payload ? payload.name : "")
+                     + " mavlinkGimbal=" + !!(activeVehicle && activeVehicle.gimbalController && activeVehicle.gimbalController.activeGimbal)
+                     + " showIndicator=" + showIndicator)
+    }
+
+    onPayloadChanged: logVisibility("payload changed")
+    onShowIndicatorChanged: logVisibility("showIndicator changed")
+    Component.onCompleted: logVisibility("completed")
 
     QGCPalette { id: qgcPal }
 
@@ -56,9 +72,13 @@ Item {
                 orientation: Qt.Vertical
                 to: 100
                 from: 0
-                value: Number.isFinite(payload.zoomLevel) ? payload.zoomLevel : 0
+                value: payload && Number.isFinite(payload.zoomLevel) ? payload.zoomLevel : 0
                 live: true
-                onMoved: payload.setZoomLevel(value)
+                onMoved: {
+                    if (payload) {
+                        payload.setZoomLevel(value)
+                    }
+                }
             }
         }
 
@@ -114,8 +134,8 @@ Item {
                 font.pointSize: ScreenTools.smallFontPointSize
                 text:           payload ?
                                     (showAzimuth ?
-                                        (qsTr("Az: ") + payload.absoluteYaw.toFixed(1)) :
-                                        (qsTr("Y: ") + payload.bodyYaw.toFixed(1))) :
+                                        (Number.isFinite(payload.absoluteYaw) ? qsTr("Az: ") + payload.absoluteYaw.toFixed(1) : "") :
+                                        (Number.isFinite(payload.bodyYaw) ? qsTr("Y: ") + payload.bodyYaw.toFixed(1) : "")) :
                                     ""
                 color:          qgcPal.text
             }
@@ -166,8 +186,10 @@ Item {
                     text:               payload && payload.yawLock ? qsTr("Yaw Follow") : qsTr("Yaw Lock")
                     visible:            payload && payload.supportsYawLock
                     onClicked: {
-                        payload.setYawLock(!payload.yawLock)
-                        mainWindow.closeIndicatorDrawer()
+                        if (payload) {
+                            payload.setYawLock(!payload.yawLock)
+                            mainWindow.closeIndicatorDrawer()
+                        }
                     }
                 }
 
@@ -176,8 +198,10 @@ Item {
                     text:               qsTr("Center")
                     enabled:            payload && payload.supportsAttitude
                     onClicked: {
-                        payload.center()
-                        mainWindow.closeIndicatorDrawer()
+                        if (payload) {
+                            payload.center()
+                            mainWindow.closeIndicatorDrawer()
+                        }
                     }
                 }
 
@@ -186,8 +210,10 @@ Item {
                     text:               qsTr("Tilt 90")
                     enabled:            payload && payload.supportsAttitude
                     onClicked: {
-                        payload.setAttitude(-90, 0)
-                        mainWindow.closeIndicatorDrawer()
+                        if (payload) {
+                            payload.setAttitude(-90, 0)
+                            mainWindow.closeIndicatorDrawer()
+                        }
                     }
                 }
 
@@ -205,8 +231,10 @@ Item {
                     text:               qsTr("Retract")
                     visible:            payload && payload.supportsRetract
                     onClicked: {
-                        payload.setRetract(true)
-                        mainWindow.closeIndicatorDrawer()
+                        if (payload) {
+                            payload.setRetract(true)
+                            mainWindow.closeIndicatorDrawer()
+                        }
                     }
                 }
 

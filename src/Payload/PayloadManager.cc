@@ -1,7 +1,9 @@
 #include "PayloadManager.h"
 
 #include "GimbalControllerSettings.h"
+#include "MT11PayloadBackend.h"
 #include "MavlinkPayloadBackend.h"
+#include "NetworkPayloadDiscovery.h"
 #include "QGCLoggingCategory.h"
 #include "RadioJoystick.h"
 #include "SettingsManager.h"
@@ -13,8 +15,10 @@ QGC_LOGGING_CATEGORY(PayloadManagerLog, "Payload.PayloadManager")
 PayloadManager::PayloadManager(Vehicle* vehicle) : QObject(vehicle), _vehicle(vehicle), _payload(new Payload(this))
 {
     qCDebug(PayloadManagerLog) << this;
+    _networkDiscovery = new NetworkPayloadDiscovery(this);
     _payload->addBackend(new MavlinkPayloadBackend(_vehicle));
-    _payload->addBackend(new SiyiA8PayloadBackend(_vehicle));
+    _payload->addBackend(new SiyiA8PayloadBackend(_vehicle, _networkDiscovery));
+    _payload->addBackend(new MT11PayloadBackend(_vehicle, _networkDiscovery));
     connect(_payload, &Payload::availableChanged, this, &PayloadManager::_refreshActivePayload);
     if (_vehicle) {
         _radioJoystick = new RadioJoystick(*_vehicle, *_payload, this);
@@ -40,6 +44,11 @@ Payload* PayloadManager::activePayload()
 
 void PayloadManager::_refreshActivePayload()
 {
+    qCInfo(PayloadManagerLog) << "Payload availability changed:"
+                              << "available:" << _payload->available()
+                              << "isNetwork:" << _payload->isNetwork()
+                              << "name:" << _payload->name()
+                              << "transport:" << _payload->activeTransport();
     emit activePayloadChanged();
 }
 

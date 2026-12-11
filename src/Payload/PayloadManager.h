@@ -7,6 +7,7 @@
 
 class RadioJoystick;
 class Vehicle;
+class NetworkPayloadDiscovery;
 
 class PayloadManager : public QObject
 {
@@ -43,6 +44,7 @@ private:
     void _refreshActivePayload();
 
     Vehicle* _vehicle = nullptr;
+    NetworkPayloadDiscovery* _networkDiscovery = nullptr;
     Payload* _payload = nullptr;
     RadioJoystick* _radioJoystick = nullptr;
     double _pitchRate = 0.0;

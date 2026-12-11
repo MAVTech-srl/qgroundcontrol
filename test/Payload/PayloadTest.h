@@ -9,6 +9,8 @@ class PayloadTest : public UnitTest
 private slots:
     void _siyiAttitudePacket();
     void _siyiRatePacket();
+    void _siyiHardwareIdDetection();
+    void _mt11HardwareIdDetection();
     void _routingFallback();
     void _ambiguousCommandDoesNotRetry();
 };

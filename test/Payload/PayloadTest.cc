@@ -2,6 +2,8 @@
 
 #include <utility>
 
+#include "MT11PayloadBackend.h"
+#include "NetworkPayloadDiscovery.h"
 #include "Payload.h"
 #include "PayloadBackend.h"
 #include "SiyiA8PayloadBackend.h"
@@ -51,6 +53,27 @@ void PayloadTest::_siyiRatePacket()
 {
     const QByteArray packet = SiyiA8PayloadBackend::_ratePacket(100.0, 100.0);
     QCOMPARE(packet.toHex(' '), QByteArray("55 66 01 02 00 00 00 07 64 64 3d cf"));
+}
+
+void PayloadTest::_siyiHardwareIdDetection()
+{
+    QByteArray packet = QByteArray::fromHex("55 66 02 0C 00 43 02 02 37 33 30 32 32 32 34 38 35 31 00 00 47 0D");
+    QByteArray payload;
+    QVERIFY(NetworkPayloadDiscovery::_validResponse(packet, payload));
+    QCOMPARE(payload, QByteArray::fromHex("37 33 30 32 32 32 34 38 35 31"));
+    QVERIFY(SiyiA8PayloadBackend::_identifyHardwareId(payload));
+
+    QVERIFY(!SiyiA8PayloadBackend::_identifyHardwareId(QByteArray::fromHex("38 41 30 32 32 32 37 37 37 35")));
+}
+
+void PayloadTest::_mt11HardwareIdDetection()
+{
+    QByteArray packet = QByteArray::fromHex("55 66 02 0C 00 01 00 02 38 41 30 32 32 32 37 37 37 35 00 00 26 0E");
+    QByteArray payload;
+    QVERIFY(NetworkPayloadDiscovery::_validResponse(packet, payload));
+    QCOMPARE(payload, QByteArray::fromHex("38 41 30 32 32 32 37 37 37 35"));
+    QVERIFY(MT11PayloadBackend::_identifyHardwareId(payload));
+    QVERIFY(!MT11PayloadBackend::_identifyHardwareId(QByteArray("XX")));
 }
 
 void PayloadTest::_routingFallback()

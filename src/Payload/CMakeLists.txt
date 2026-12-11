@@ -7,6 +7,10 @@ target_sources(${CMAKE_PROJECT_NAME}
     PRIVATE
         MavlinkPayloadBackend.cc
         MavlinkPayloadBackend.h
+        MT11PayloadBackend.cc
+        MT11PayloadBackend.h
+        NetworkPayloadDiscovery.cc
+        NetworkPayloadDiscovery.h
         Payload.cc
         Payload.h
         PayloadBackend.h

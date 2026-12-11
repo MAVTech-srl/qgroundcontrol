@@ -1,12 +1,12 @@
 #pragma once
 
-#include <QtCore/QProcess>
 #include <QtCore/QTimer>
 #include <QtNetwork/QUdpSocket>
 
 #include "PayloadBackend.h"
 
 class Vehicle;
+class NetworkPayloadDiscovery;
 
 class SiyiA8PayloadBackend : public PayloadBackend
 {
@@ -15,7 +15,7 @@ class SiyiA8PayloadBackend : public PayloadBackend
 #endif
 
 public:
-    explicit SiyiA8PayloadBackend(Vehicle* vehicle);
+    explicit SiyiA8PayloadBackend(Vehicle* vehicle, NetworkPayloadDiscovery* discovery);
 
     QString id() const override { return QStringLiteral("SIYI Network"); }
 
@@ -41,10 +41,8 @@ public:
     double absoluteYaw() const override;
 
 private:
-    void _rtspUrlChanged();
-    void _updateHost();
-    void _startPing();
-    void _pingFinished(int exitCode, QProcess::ExitStatus exitStatus);
+    void _identified(const QByteArray& hardwareIdPayload);
+    static bool _identifyHardwareId(const QByteArray& hardwareIdPayload);
     void _setAvailable(bool available);
     bool _sendPacket(const QByteArray& packet);
     static void _appendCrc(QByteArray& packet);
@@ -52,14 +50,9 @@ private:
     static QByteArray _ratePacket(double yawRateDegS, double pitchRateDegS);
 
     Vehicle* _vehicle = nullptr;
-    QTimer _pingTimer;
     QTimer _rateTimer;
-    QProcess _pingProcess;
     QUdpSocket _socket;
     QString _host;
-    QString _pingHost;
-    unsigned _pingFailures = 0;
-    bool _pingUnavailableLogged = false;
     bool _available = false;
     double _pitchDeg = qQNaN();
     double _yawDeg = qQNaN();

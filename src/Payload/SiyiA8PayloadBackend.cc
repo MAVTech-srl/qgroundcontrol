@@ -1,43 +1,35 @@
 #include "SiyiA8PayloadBackend.h"
 
-#include <QtCore/QUrl>
 #include <QtNetwork/QHostAddress>
 #include <algorithm>
 #include <cmath>
 #include <limits>
 
-#include "Fact.h"
 #include "GimbalControllerSettings.h"
+#include "NetworkPayloadDiscovery.h"
 #include "QGCLoggingCategory.h"
 #include "SettingsManager.h"
 #include "Vehicle.h"
-#include "VideoSettings.h"
 
 QGC_LOGGING_CATEGORY(SiyiA8PayloadLog, "Payload.SiyiA8")
 
-SiyiA8PayloadBackend::SiyiA8PayloadBackend(Vehicle* vehicle) : PayloadBackend(vehicle), _vehicle(vehicle)
+SiyiA8PayloadBackend::SiyiA8PayloadBackend(Vehicle* vehicle, NetworkPayloadDiscovery* discovery) : PayloadBackend(vehicle), _vehicle(vehicle)
 {
-    VideoSettings* const videoSettings = SettingsManager::instance()->videoSettings();
-    connect(videoSettings->rtspUrl(), &Fact::rawValueChanged, this, &SiyiA8PayloadBackend::_rtspUrlChanged);
-    _pingTimer.setInterval(3000);
-    connect(&_pingTimer, &QTimer::timeout, this, &SiyiA8PayloadBackend::_startPing);
+    if (discovery) {
+        _host = discovery->host();
+        connect(discovery, &NetworkPayloadDiscovery::hostChanged, this, [this, discovery]() {
+            _host = discovery->host();
+            _setAvailable(false);
+        });
+        connect(discovery, &NetworkPayloadDiscovery::identified, this, &SiyiA8PayloadBackend::_identified);
+        connect(discovery, &NetworkPayloadDiscovery::unavailable, this, [this]() { _setAvailable(false); });
+    }
     _rateTimer.setInterval(500);
     connect(&_rateTimer, &QTimer::timeout, this, [this]() {
         if (isAvailable()) {
             _sendPacket(_ratePacket(_yawRate, _pitchRate));
         }
     });
-    connect(&_pingProcess, qOverload<int, QProcess::ExitStatus>(&QProcess::finished), this, &SiyiA8PayloadBackend::_pingFinished);
-    connect(&_pingProcess, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
-        if ((error == QProcess::FailedToStart) && !_pingUnavailableLogged) {
-            qCWarning(SiyiA8PayloadLog) << "Could not start ping process for SIYI discovery";
-            _pingUnavailableLogged = true;
-        }
-        if (_pingHost == _host) {
-            _setAvailable(false);
-        }
-    });
-    _rtspUrlChanged();
 }
 
 bool SiyiA8PayloadBackend::isAvailable() const
@@ -113,7 +105,10 @@ PayloadTypes::CommandResult SiyiA8PayloadBackend::onScreenControl(float panPct, 
     const double pitch = std::isfinite(_pitchDeg) ? _pitchDeg : 0.0;
     const double yaw = std::isfinite(_yawDeg) ? _yawDeg : 0.0;
     if (clickAndPoint) {
-        return setAttitude(pitch + tiltPct * settings->cameraVFov()->rawValue().toDouble() * 0.5, yaw + panPct * settings->cameraHFov()->rawValue().toDouble() * 0.5);
+        return setAttitude(
+            pitch + tiltPct * settings->cameraVFov()->rawValue().toDouble() * 0.5,
+            yaw + panPct * settings->cameraHFov()->rawValue().toDouble() * 0.5
+        );
     }
     if (clickAndDrag) {
         constexpr double dragIntervalSeconds = 0.1;
@@ -146,62 +141,11 @@ double SiyiA8PayloadBackend::absoluteYaw() const
     return std::isfinite(_yawDeg) && _vehicle ? _yawDeg + _vehicle->heading()->rawValue().toDouble() : qQNaN();
 }
 
-void SiyiA8PayloadBackend::_rtspUrlChanged()
+void SiyiA8PayloadBackend::_identified(const QByteArray& hardwareIdPayload)
 {
-    _updateHost();
-}
-
-void SiyiA8PayloadBackend::_updateHost()
-{
-    const QString newHost = QUrl(SettingsManager::instance()->videoSettings()->rtspUrl()->rawValue().toString()).host();
-    if (_host == newHost) {
-        return;
-    }
-    _host = newHost;
-    _pingFailures = 0;
-    _setAvailable(false);
-    if (_host.isEmpty()) {
-        _pingTimer.stop();
-        return;
-    }
-    _startPing();
-    _pingTimer.start();
-}
-
-void SiyiA8PayloadBackend::_startPing()
-{
-    if (_host.isEmpty() || _pingProcess.state() != QProcess::NotRunning) {
-        return;
-    }
-
-    QString program;
-    QStringList arguments;
-#ifdef Q_OS_WIN
-    program = QStringLiteral("ping");
-    arguments = {QStringLiteral("-n"), QStringLiteral("1"), QStringLiteral("-w"), QStringLiteral("1000"), _host};
-#elif defined(Q_OS_MACOS)
-    program = QStringLiteral("/sbin/ping");
-    arguments = {QStringLiteral("-c"), QStringLiteral("1"), QStringLiteral("-W"), QStringLiteral("1000"), _host};
-#else
-    program = QStringLiteral("ping");
-    arguments = {QStringLiteral("-c"), QStringLiteral("1"), QStringLiteral("-W"), QStringLiteral("1"), _host};
-#endif
-    _pingHost = _host;
-    _pingProcess.start(program, arguments);
-}
-
-void SiyiA8PayloadBackend::_pingFinished(int exitCode, QProcess::ExitStatus exitStatus)
-{
-    if (_pingHost != _host) {
-        return;
-    }
-    _pingHost.clear();
-    if ((exitStatus == QProcess::NormalExit) && (exitCode == 0)) {
-        _pingFailures = 0;
-        _setAvailable(true);
-    } else if (++_pingFailures >= 2) {
-        _setAvailable(false);
-    }
+    const bool identified = _identifyHardwareId(hardwareIdPayload);
+    qCInfo(SiyiA8PayloadLog) << "Identification result:" << identified << "hardwareId:" << hardwareIdPayload << "hex:" << hardwareIdPayload.toHex(' ');
+    _setAvailable(identified);
 }
 
 void SiyiA8PayloadBackend::_setAvailable(bool available)
@@ -234,6 +178,12 @@ bool SiyiA8PayloadBackend::_sendPacket(const QByteArray& packet)
     }
     qCDebug(SiyiA8PayloadLog) << "Sent:" << packet.toHex(' ') << "to" << destination.toString() << _commandPort;
     return true;
+}
+
+bool SiyiA8PayloadBackend::_identifyHardwareId(const QByteArray& hardwareIdPayload)
+{
+    static const QByteArray kA8HardwareId = QByteArray::fromHex("37 33 30 32 32 32 34 38 35 31");
+    return hardwareIdPayload.startsWith(kA8HardwareId);
 }
 
 void SiyiA8PayloadBackend::_appendCrc(QByteArray& packet)
