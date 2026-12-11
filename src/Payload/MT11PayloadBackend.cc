@@ -17,6 +17,9 @@ QGC_LOGGING_CATEGORY(Mt11PayloadLog, "Payload.Mt11")
 
 MT11PayloadBackend::MT11PayloadBackend(Vehicle* vehicle, NetworkPayloadDiscovery* discovery) : PayloadBackend(vehicle), _vehicle(vehicle)
 {
+    if (_vehicle) {
+        connect(_vehicle->heading(), &Fact::rawValueChanged, this, &MT11PayloadBackend::stateChanged);
+    }
     if (discovery) {
         _host = discovery->host();
         connect(discovery, &NetworkPayloadDiscovery::hostChanged, this, [this, discovery]() {
@@ -150,7 +153,12 @@ PayloadTypes::CommandResult MT11PayloadBackend::takePhoto()
 
 double MT11PayloadBackend::absoluteYaw() const
 {
-    return std::isfinite(_yawDeg) && _vehicle ? _yawDeg + _vehicle->heading()->rawValue().toDouble() : qQNaN();
+    if (!std::isfinite(_yawDeg) || !_vehicle) {
+        return qQNaN();
+    }
+    const double heading = _yawDeg + _vehicle->heading()->rawValue().toDouble();
+    const double normalized = std::fmod(heading, 360.0);
+    return normalized < 0.0 ? normalized + 360.0 : normalized;
 }
 
 void MT11PayloadBackend::_identified(const QByteArray& hardwareIdPayload)
@@ -166,6 +174,14 @@ void MT11PayloadBackend::_setAvailable(bool available)
         return;
     }
     _available = available;
+    if (_available) {
+        if (!std::isfinite(_pitchDeg)) {
+            _pitchDeg = 0.0;
+        }
+        if (!std::isfinite(_yawDeg)) {
+            _yawDeg = 0.0;
+        }
+    }
     if (_available) {
         _recordingStatusTimer.start();
     } else {

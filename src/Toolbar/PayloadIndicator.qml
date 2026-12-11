@@ -134,7 +134,7 @@ Item {
                 font.pointSize: ScreenTools.smallFontPointSize
                 text:           payload ?
                                     (showAzimuth ?
-                                        (Number.isFinite(payload.absoluteYaw) ? qsTr("Az: ") + payload.absoluteYaw.toFixed(1) : "") :
+                                        (Number.isFinite(payload.absoluteYaw) ? qsTr("Az: ") + ("000" + Math.round(payload.absoluteYaw)).slice(-3) : "") :
                                         (Number.isFinite(payload.bodyYaw) ? qsTr("Y: ") + payload.bodyYaw.toFixed(1) : "")) :
                                     ""
                 color:          qgcPal.text

@@ -17,6 +17,9 @@ QGC_LOGGING_CATEGORY(SiyiA8PayloadLog, "Payload.SiyiA8")
 
 SiyiA8PayloadBackend::SiyiA8PayloadBackend(Vehicle* vehicle, NetworkPayloadDiscovery* discovery) : PayloadBackend(vehicle), _vehicle(vehicle)
 {
+    if (_vehicle) {
+        connect(_vehicle->heading(), &Fact::rawValueChanged, this, &SiyiA8PayloadBackend::stateChanged);
+    }
     if (discovery) {
         _host = discovery->host();
         connect(discovery, &NetworkPayloadDiscovery::hostChanged, this, [this, discovery]() {
@@ -150,7 +153,12 @@ PayloadTypes::CommandResult SiyiA8PayloadBackend::takePhoto()
 
 double SiyiA8PayloadBackend::absoluteYaw() const
 {
-    return std::isfinite(_yawDeg) && _vehicle ? _yawDeg + _vehicle->heading()->rawValue().toDouble() : qQNaN();
+    if (!std::isfinite(_yawDeg) || !_vehicle) {
+        return qQNaN();
+    }
+    const double heading = _yawDeg + _vehicle->heading()->rawValue().toDouble();
+    const double normalized = std::fmod(heading, 360.0);
+    return normalized < 0.0 ? normalized + 360.0 : normalized;
 }
 
 void SiyiA8PayloadBackend::_identified(const QByteArray& hardwareIdPayload)
@@ -167,6 +175,12 @@ void SiyiA8PayloadBackend::_setAvailable(bool available)
     }
     _available = available;
     if (_available) {
+        if (!std::isfinite(_pitchDeg)) {
+            _pitchDeg = 0.0;
+        }
+        if (!std::isfinite(_yawDeg)) {
+            _yawDeg = 0.0;
+        }
         _recordingStatusTimer.start();
     } else {
         _recordingStatusTimer.stop();
