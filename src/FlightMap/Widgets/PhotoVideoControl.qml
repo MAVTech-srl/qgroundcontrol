@@ -24,10 +24,19 @@ Rectangle {
     property var _camera: _cameraManager.currentCameraInstance
     property bool _cameraInPhotoMode: _camera.cameraMode === MavlinkCameraControlInterface.CAM_MODE_PHOTO || _camera.cameraMode === MavlinkCameraControlInterface.CAM_MODE_SURVEY
     property bool _cameraInVideoMode: !_cameraInPhotoMode
-    property bool _videoCaptureIdle: _camera.captureVideoState === MavlinkCameraControlInterface.CaptureVideoStateIdle
+    property bool _videoCaptureIdle: (_payload && _payload.networkRecordingStartedAt >= 0) ? _payload.networkRecordingStartedAt === 0 : _camera.captureVideoState === MavlinkCameraControlInterface.CaptureVideoStateIdle
     property bool _photoCaptureIdle: _camera.capturePhotosState === MavlinkCameraControlInterface.CapturePhotosStateIdle
 
     QGCPalette { id: qgcPal; colorGroupEnabled: enabled }
+
+    Timer {
+        id: networkRecordClock
+        interval: 1000
+        repeat: true
+        running: !!(_payload && _payload.networkRecordingStartedAt > 0)
+        property real now: Date.now()
+        onTriggered: now = Date.now()
+    }
 
     DeadMouseArea { anchors.fill: parent }
 
@@ -185,7 +194,7 @@ Rectangle {
                         border.width: 1
                         border.color: videoCaptureButtonPalette.buttonBorder
 
-                        property bool _isCapturing: _camera.captureVideoState === MavlinkCameraControlInterface.CaptureVideoStateCapturing
+                        property bool _isCapturing: (_payload && _payload.networkRecordingStartedAt >= 0) ? _payload.networkRecordingStartedAt > 0 : _camera.captureVideoState === MavlinkCameraControlInterface.CaptureVideoStateCapturing
                     }
 
                     MouseArea {
@@ -217,7 +226,13 @@ Rectangle {
                         anchors.leftMargin: _smallMargins
                         anchors.left: parent.left
                         anchors.top: parent.top
-                        text: _videoCaptureIdle ? "00:00:00" : _camera.recordTimeStr
+                        text: {
+                            if (_payload && _payload.networkRecordingStartedAt > 0) {
+                                const elapsed = Math.max(0, networkRecordClock.now - _payload.networkRecordingStartedAt)
+                                return new Date(elapsed).toISOString().slice(11, 19)
+                            }
+                            return _videoCaptureIdle ? "00:00:00" : _camera.recordTimeStr
+                        }
                     }
                 }
 
@@ -306,7 +321,12 @@ Rectangle {
                         anchors.leftMargin: _smallMargins
                         anchors.left: parent.left
                         anchors.top: parent.top
-                        text: _activeVehicle ? ('00000' + _activeVehicle.cameraTriggerPoints.count).slice(-5) : "00000"
+                        text: {
+                            if (_payload && _payload.networkPhotoCount >= 0) {
+                                return ('00000' + _payload.networkPhotoCount).slice(-5)
+                            }
+                            return _activeVehicle ? ('00000' + _activeVehicle.cameraTriggerPoints.count).slice(-5) : "00000"
+                        }
                     }
                 }
             }

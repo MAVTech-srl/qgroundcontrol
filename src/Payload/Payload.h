@@ -26,6 +26,8 @@ class Payload : public QObject
     Q_PROPERTY(bool supportsZoom READ supportsZoom NOTIFY capabilitiesChanged)
     Q_PROPERTY(bool supportsPhoto READ supportsPhoto NOTIFY capabilitiesChanged)
     Q_PROPERTY(bool supportsVideoRecording READ supportsVideoRecording NOTIFY capabilitiesChanged)
+    Q_PROPERTY(int networkPhotoCount READ networkPhotoCount NOTIFY captureStateChanged)
+    Q_PROPERTY(qint64 networkRecordingStartedAt READ networkRecordingStartedAt NOTIFY captureStateChanged)
     Q_PROPERTY(bool supportsVisibleView READ supportsVisibleView NOTIFY capabilitiesChanged)
     Q_PROPERTY(bool supportsThermalView READ supportsThermalView NOTIFY capabilitiesChanged)
     Q_PROPERTY(bool supportsSplitView READ supportsSplitView NOTIFY capabilitiesChanged)
@@ -58,6 +60,9 @@ public:
     bool supportsZoom() const;
     bool supportsPhoto() const;
     bool supportsVideoRecording() const;
+    // Negative when the corresponding control is not routed to a network camera.
+    int networkPhotoCount() const;
+    qint64 networkRecordingStartedAt() const;
     bool supportsVisibleView() const;
     bool supportsThermalView() const;
     bool supportsSplitView() const;
@@ -92,6 +97,8 @@ signals:
     void availableChanged();
     void capabilitiesChanged();
     void stateChanged();
+    void captureStateChanged();
+    void networkPhotoCaptured();
 
 private:
     bool _supports(PayloadTypes::Feature feature) const;

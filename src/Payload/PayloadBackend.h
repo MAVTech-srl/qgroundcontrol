@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QtCore/QDateTime>
 #include <QtCore/QObject>
 #include <QtCore/QPointF>
 #include <QtCore/QRectF>
@@ -101,8 +102,40 @@ public:
 
     virtual QGeoCoordinate targetCoordinate() const { return {}; }
 
+    int capturedPhotoCount() const { return _capturedPhotoCount; }
+
+    qint64 recordingStartedAt() const { return _recordingStartedAt; }
+
+    void reportPhotoCaptured()
+    {
+        ++_capturedPhotoCount;
+        emit captureStateChanged();
+        emit photoCaptured();
+    }
+
+    void reportRecording(bool recording)
+    {
+        if (recording != (_recordingStartedAt != 0)) {
+            _recordingStartedAt = recording ? QDateTime::currentMSecsSinceEpoch() : 0;
+            emit captureStateChanged();
+        }
+    }
+
+    void resetCaptureState()
+    {
+        _capturedPhotoCount = 0;
+        _recordingStartedAt = 0;
+        emit captureStateChanged();
+    }
+
 signals:
     void availabilityChanged();
     void capabilitiesChanged();
     void stateChanged();
+    void captureStateChanged();
+    void photoCaptured();
+
+private:
+    int _capturedPhotoCount = 0;
+    qint64 _recordingStartedAt = 0;
 };

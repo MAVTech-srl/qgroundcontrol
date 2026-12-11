@@ -1,11 +1,15 @@
 #include "PayloadTest.h"
 
+#include <QtCore/QScopeGuard>
+#include <QtNetwork/QHostAddress>
+#include <QtTest/QSignalSpy>
 #include <utility>
 
 #include "MT11PayloadBackend.h"
 #include "NetworkPayloadDiscovery.h"
 #include "Payload.h"
 #include "PayloadBackend.h"
+#include "QGCLoggingCategoryManager.h"
 #include "SiyiA8PayloadBackend.h"
 
 class TestPayloadBackend : public PayloadBackend
@@ -82,6 +86,86 @@ void PayloadTest::_mt11CommandPackets()
              QByteArray("55 66 01 04 00 00 00 0e d4 fe 38 ff 85 cf"));
     QCOMPARE(MT11PayloadBackend::_ratePacket(100.0, 100.0).toHex(' '),
              QByteArray("55 66 01 02 00 00 00 07 64 64 3d cf"));
+}
+
+void PayloadTest::_networkCaptureFailures_data()
+{
+    QTest::addColumn<bool>("isSiyiA8");
+    QTest::newRow("SIYI A8") << true;
+    QTest::newRow("MT11") << false;
+}
+
+void PayloadTest::_networkCaptureFailures()
+{
+    QFETCH(bool, isSiyiA8);
+    Payload payload;
+    SiyiA8PayloadBackend siyi(nullptr, nullptr);
+    MT11PayloadBackend mt11(nullptr, nullptr);
+    siyi._host = QHostAddress(QHostAddress::LocalHost).toString();
+    mt11._host = siyi._host;
+    siyi._setAvailable(true);
+    mt11._setAvailable(true);
+
+    PayloadBackend* const backend = isSiyiA8 ? static_cast<PayloadBackend*>(&siyi) : &mt11;
+    payload.addBackend(backend);
+    QCOMPARE(payload.networkPhotoCount(), 0);
+    QCOMPARE(payload.networkRecordingStartedAt(), 0);
+    QUdpSocket& commandSocket = isSiyiA8 ? siyi._socket : mt11._socket;
+    QUdpSocket cameraSocket;
+    QVERIFY(cameraSocket.bind(QHostAddress(QHostAddress::LocalHost)));
+
+    QCOMPARE(backend->takePhoto(), PayloadTypes::CommandResult::Accepted);
+    QVERIFY(commandSocket.localPort() > 0);
+    QSignalSpy replySpy(&commandSocket, &QUdpSocket::readyRead);
+    const auto sendReply = [&](const QByteArray& packet) {
+        QCOMPARE(cameraSocket.writeDatagram(packet, QHostAddress::LocalHost, commandSocket.localPort()), packet.size());
+        QVERIFY(replySpy.wait());
+    };
+
+    const QString category = QStringLiteral("API.QGCApplication");
+    auto* const logging = QGCLoggingCategoryManager::instance();
+    const bool wasEnabled = logging->isCategoryEnabled(category);
+    logging->setCategoryEnabled(category, true);
+    const auto restoreLogging = qScopeGuard([&] { logging->setCategoryEnabled(category, wasEnabled); });
+
+    sendReply(QByteArray::fromHex("55 66 02 01 00 02 00 0B 01 68 00"));
+    expectLogMessage("API.QGCApplication", QtDebugMsg,
+                     QRegularExpression(QStringLiteral("showCriticalVehicleMessage.*") + backend->name() +
+                                        QStringLiteral(" could not take a photo")));
+    sendReply(QByteArray::fromHex("55 66 02 01 00 02 00 0B 01 68 72"));
+    verifyExpectedLogMessage();
+    QCOMPARE(payload.networkPhotoCount(), 0);
+
+    QSignalSpy photoCaptured(&payload, &Payload::networkPhotoCaptured);
+    sendReply(QByteArray::fromHex("55 66 02 01 00 04 00 0B 00 D0 00"));
+    QCOMPARE(payload.networkPhotoCount(), 0);
+    QCOMPARE(photoCaptured.count(), 0);
+    sendReply(QByteArray::fromHex("55 66 02 01 00 04 00 0B 00 D0 45"));
+    QCOMPARE(payload.networkPhotoCount(), 1);
+    QCOMPARE(photoCaptured.count(), 1);
+
+    QCOMPARE(backend->toggleVideoRecording(), PayloadTypes::CommandResult::Accepted);
+    sendReply(QByteArray::fromHex("55 66 02 01 00 03 00 0B 04 79 00"));
+    expectLogMessage("API.QGCApplication", QtDebugMsg,
+                     QRegularExpression(QStringLiteral("showCriticalVehicleMessage.*") + backend->name() +
+                                        QStringLiteral(" video recording command failed")));
+    sendReply(QByteArray::fromHex("55 66 02 01 00 03 00 0B 04 79 54"));
+    verifyExpectedLogMessage();
+    QCOMPARE(payload.networkRecordingStartedAt(), 0);
+
+    sendReply(QByteArray::fromHex("55 66 02 01 00 05 00 0B 05 C1 63"));
+    const qint64 startedAt = payload.networkRecordingStartedAt();
+    QVERIFY(startedAt > 0);
+    sendReply(QByteArray::fromHex("55 66 02 07 00 07 00 0A 00 00 00 01 01 01 00 64 91"));
+    QCOMPARE(payload.networkRecordingStartedAt(), startedAt);
+    sendReply(QByteArray::fromHex("55 66 02 01 00 06 00 0B 06 7E C8"));
+    QCOMPARE(payload.networkRecordingStartedAt(), 0);
+
+    // Older firmware can report recording state through system information only.
+    sendReply(QByteArray::fromHex("55 66 02 07 00 07 00 0A 00 00 00 01 01 01 00 64 91"));
+    QVERIFY(payload.networkRecordingStartedAt() > 0);
+    sendReply(QByteArray::fromHex("55 66 02 08 00 08 00 0A 00 00 00 00 01 01 00 00 A8 17"));
+    QCOMPARE(payload.networkRecordingStartedAt(), 0);
 }
 
 void PayloadTest::_routingFallback()

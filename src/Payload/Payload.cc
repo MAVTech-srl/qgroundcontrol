@@ -27,8 +27,17 @@ void Payload::addBackend(PayloadBackend* backend)
     });
     connect(backend, &PayloadBackend::capabilitiesChanged, this, &Payload::capabilitiesChanged);
     connect(backend, &PayloadBackend::stateChanged, this, &Payload::stateChanged);
+    connect(backend, &PayloadBackend::captureStateChanged, this, &Payload::captureStateChanged);
+    connect(backend, &PayloadBackend::availabilityChanged, this, &Payload::captureStateChanged);
+    connect(backend, &PayloadBackend::capabilitiesChanged, this, &Payload::captureStateChanged);
+    connect(backend, &PayloadBackend::photoCaptured, this, [this, backend]() {
+        if (backend == _availableBackend(PayloadTypes::Feature::Photo)) {
+            emit networkPhotoCaptured();
+        }
+    });
     emit availableChanged();
     emit capabilitiesChanged();
+    emit captureStateChanged();
 }
 
 bool Payload::available() const
@@ -109,6 +118,18 @@ bool Payload::supportsPhoto() const
 bool Payload::supportsVideoRecording() const
 {
     return _supports(PayloadTypes::Feature::VideoRecording);
+}
+
+int Payload::networkPhotoCount() const
+{
+    const PayloadBackend* const backend = _availableBackend(PayloadTypes::Feature::Photo);
+    return backend && backend->isNetwork() ? backend->capturedPhotoCount() : -1;
+}
+
+qint64 Payload::networkRecordingStartedAt() const
+{
+    const PayloadBackend* const backend = _availableBackend(PayloadTypes::Feature::VideoRecording);
+    return backend && backend->isNetwork() ? backend->recordingStartedAt() : -1;
 }
 
 bool Payload::supportsVisibleView() const

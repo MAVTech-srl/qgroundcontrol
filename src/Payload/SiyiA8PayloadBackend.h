@@ -45,12 +45,12 @@ private:
     static bool _identifyHardwareId(const QByteArray& hardwareIdPayload);
     void _setAvailable(bool available);
     bool _sendPacket(const QByteArray& packet);
-    static void _appendCrc(QByteArray& packet);
     static QByteArray _attitudePacket(double yawDeg, double pitchDeg);
     static QByteArray _ratePacket(double yawRateDegS, double pitchRateDegS);
 
     Vehicle* _vehicle = nullptr;
     QTimer _rateTimer;
+    QTimer _recordingStatusTimer;
     QUdpSocket _socket;
     QString _host;
     bool _available = false;

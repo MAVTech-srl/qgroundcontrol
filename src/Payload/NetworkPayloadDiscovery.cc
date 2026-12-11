@@ -6,6 +6,7 @@
 #include "Fact.h"
 #include "QGCLoggingCategory.h"
 #include "SettingsManager.h"
+#include "SiyiProtocol.h"
 #include "VideoSettings.h"
 
 QGC_LOGGING_CATEGORY(NetworkPayloadDiscoveryLog, "Payload.NetworkDiscovery")
@@ -104,25 +105,12 @@ bool NetworkPayloadDiscovery::_validResponse(const QByteArray& packet, QByteArra
         return false;
     }
     QByteArray checksumInput = packet.left(packet.size() - 2);
-    _appendCrc(checksumInput);
+    SiyiProtocol::appendCrc(checksumInput);
     if (checksumInput != packet) {
         return false;
     }
     payload = packet.mid(kPayloadOffset, kHardwareIdSize);
     return true;
-}
-
-void NetworkPayloadDiscovery::_appendCrc(QByteArray& packet)
-{
-    quint16 crc = 0;
-    for (const char byte : packet) {
-        crc ^= static_cast<quint16>(static_cast<quint8>(byte)) << 8;
-        for (int bit = 0; bit < 8; ++bit) {
-            crc = (crc & 0x8000) ? static_cast<quint16>((crc << 1) ^ 0x1021) : static_cast<quint16>(crc << 1);
-        }
-    }
-    packet.append(static_cast<char>(crc & 0xFF));
-    packet.append(static_cast<char>(crc >> 8));
 }
 
 QByteArray NetworkPayloadDiscovery::_hardwareIdRequestPacket()

@@ -6,9 +6,11 @@
 #include <limits>
 
 #include "GimbalControllerSettings.h"
+#include "MultiVehicleManager.h"
 #include "NetworkPayloadDiscovery.h"
 #include "QGCLoggingCategory.h"
 #include "SettingsManager.h"
+#include "SiyiProtocol.h"
 #include "Vehicle.h"
 
 QGC_LOGGING_CATEGORY(SiyiA8PayloadLog, "Payload.SiyiA8")
@@ -24,6 +26,16 @@ SiyiA8PayloadBackend::SiyiA8PayloadBackend(Vehicle* vehicle, NetworkPayloadDisco
         connect(discovery, &NetworkPayloadDiscovery::identified, this, &SiyiA8PayloadBackend::_identified);
         connect(discovery, &NetworkPayloadDiscovery::unavailable, this, [this]() { _setAvailable(false); });
     }
+    connect(&_socket, &QUdpSocket::readyRead, this, [this]() {
+        const bool active = isAvailable() && (!_vehicle || MultiVehicleManager::instance()->activeVehicle() == _vehicle);
+        SiyiProtocol::readCaptureReplies(_socket, active ? QHostAddress(_host) : QHostAddress(), *this);
+    });
+    _recordingStatusTimer.setInterval(1000);
+    connect(&_recordingStatusTimer, &QTimer::timeout, this, [this]() {
+        if (!_vehicle || MultiVehicleManager::instance()->activeVehicle() == _vehicle) {
+            _sendPacket(SiyiProtocol::recordingStatusRequest());
+        }
+    });
     _rateTimer.setInterval(500);
     connect(&_rateTimer, &QTimer::timeout, this, [this]() {
         if (isAvailable()) {
@@ -154,7 +166,11 @@ void SiyiA8PayloadBackend::_setAvailable(bool available)
         return;
     }
     _available = available;
-    if (!_available) {
+    if (_available) {
+        _recordingStatusTimer.start();
+    } else {
+        _recordingStatusTimer.stop();
+        resetCaptureState();
         _rateTimer.stop();
         _pitchRate = 0.0;
         _yawRate = 0.0;
@@ -169,6 +185,10 @@ bool SiyiA8PayloadBackend::_sendPacket(const QByteArray& packet)
     const QHostAddress destination(_host);
     if (destination.isNull()) {
         qCWarning(SiyiA8PayloadLog) << "Invalid endpoint:" << _host;
+        return false;
+    }
+    if (_socket.state() != QUdpSocket::BoundState && !_socket.bind(QHostAddress::Any, 0)) {
+        qCWarning(SiyiA8PayloadLog) << "Could not bind command socket:" << _socket.errorString();
         return false;
     }
     const qint64 bytesWritten = _socket.writeDatagram(packet, destination, _commandPort);
@@ -186,19 +206,6 @@ bool SiyiA8PayloadBackend::_identifyHardwareId(const QByteArray& hardwareIdPaylo
     return hardwareIdPayload.startsWith(kA8HardwareId);
 }
 
-void SiyiA8PayloadBackend::_appendCrc(QByteArray& packet)
-{
-    quint16 crc = 0;
-    for (const char byte : packet) {
-        crc ^= static_cast<quint16>(static_cast<quint8>(byte)) << 8;
-        for (int bit = 0; bit < 8; ++bit) {
-            crc = (crc & 0x8000) ? static_cast<quint16>((crc << 1) ^ 0x1021) : static_cast<quint16>(crc << 1);
-        }
-    }
-    packet.append(static_cast<char>(crc & 0xFF));
-    packet.append(static_cast<char>(crc >> 8));
-}
-
 QByteArray SiyiA8PayloadBackend::_attitudePacket(double yawDeg, double pitchDeg)
 {
     static const auto appendAngle = [](QByteArray& packet, double angle) {
@@ -210,7 +217,7 @@ QByteArray SiyiA8PayloadBackend::_attitudePacket(double yawDeg, double pitchDeg)
     QByteArray packet = QByteArray::fromHex("55 66 01 04 00 00 00 0E");
     appendAngle(packet, -yawDeg);
     appendAngle(packet, pitchDeg);
-    _appendCrc(packet);
+    SiyiProtocol::appendCrc(packet);
     return packet;
 }
 
@@ -223,6 +230,6 @@ QByteArray SiyiA8PayloadBackend::_ratePacket(double yawRateDegS, double pitchRat
     QByteArray packet = QByteArray::fromHex("55 66 01 02 00 00 00 07");
     packet.append(toRateByte(yawRateDegS));
     packet.append(toRateByte(pitchRateDegS));
-    _appendCrc(packet);
+    SiyiProtocol::appendCrc(packet);
     return packet;
 }

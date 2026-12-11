@@ -30,7 +30,6 @@ private slots:
 private:
     void _updateHost();
     static bool _validResponse(const QByteArray& packet, QByteArray& payload);
-    static void _appendCrc(QByteArray& packet);
     static QByteArray _hardwareIdRequestPacket();
 
     QTimer _identificationTimer;
