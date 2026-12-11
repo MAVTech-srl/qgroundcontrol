@@ -396,6 +396,33 @@ Rectangle {
                 }
             }
 
+            ColumnLayout {
+                Layout.alignment: Qt.AlignHCenter
+                spacing: 0
+                visible: _payload && _payload.supportsViewCycling
+
+                QGCButton {
+                    Layout.alignment: Qt.AlignHCenter
+                    text: {
+                        switch (_payload ? _payload.viewMode : 0) {
+                        case 1:
+                            return qsTr("TIR")
+                        case 2:
+                            return qsTr("V | T")
+                        default:
+                            return qsTr("VIS")
+                        }
+                    }
+                    onClicked: _payload.cycleViewMode()
+                }
+
+                QGCLabel {
+                    Layout.alignment: Qt.AlignHCenter
+                    text: qsTr("View Mode")
+                    font.pointSize: ScreenTools.smallFontPointSize
+                }
+            }
+
             QGCColoredImage {
                 Layout.alignment: Qt.AlignHCenter
                 source: "/res/gear-black.svg"

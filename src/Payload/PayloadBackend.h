@@ -104,6 +104,8 @@ public:
 
     virtual QGeoCoordinate targetCoordinate() const { return {}; }
 
+    virtual PayloadTypes::ViewMode viewMode() const { return PayloadTypes::ViewMode::Visible; }
+
     int capturedPhotoCount() const { return _capturedPhotoCount; }
 
     qint64 recordingStartedAt() const { return _recordingStartedAt; }

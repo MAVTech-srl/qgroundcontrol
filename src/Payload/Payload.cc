@@ -147,6 +147,11 @@ bool Payload::supportsSplitView() const
     return _supports(PayloadTypes::Feature::SplitView);
 }
 
+bool Payload::supportsViewCycling() const
+{
+    return supportsVisibleView() && supportsThermalView() && supportsSplitView();
+}
+
 bool Payload::supportsTracking() const
 {
     return _supports(PayloadTypes::Feature::PointTracking) || _supports(PayloadTypes::Feature::RectangleTracking);
@@ -269,6 +274,25 @@ int Payload::setViewMode(int viewMode)
         feature = PayloadTypes::Feature::SplitView;
     }
     return static_cast<int>(_dispatch(feature, [mode](PayloadBackend& backend) { return backend.setViewMode(mode); }));
+}
+
+int Payload::cycleViewMode()
+{
+    const auto current = static_cast<PayloadTypes::ViewMode>(viewMode());
+    const auto next = (current == PayloadTypes::ViewMode::Visible) ? PayloadTypes::ViewMode::Thermal : (current == PayloadTypes::ViewMode::Thermal) ? PayloadTypes::ViewMode::SideBySide : PayloadTypes::ViewMode::Visible;
+    return setViewMode(static_cast<int>(next));
+}
+
+int Payload::viewMode() const
+{
+    for (PayloadBackend* backend : _backends) {
+        if (backend->isAvailable() && backend->supports(PayloadTypes::Feature::VisibleView) &&
+            backend->supports(PayloadTypes::Feature::ThermalView) &&
+            backend->supports(PayloadTypes::Feature::SplitView)) {
+            return static_cast<int>(backend->viewMode());
+        }
+    }
+    return static_cast<int>(PayloadTypes::ViewMode::Visible);
 }
 
 int Payload::trackPoint(const QPointF& point)

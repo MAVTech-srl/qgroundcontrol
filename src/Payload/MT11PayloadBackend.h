@@ -35,6 +35,7 @@ public:
     PayloadTypes::CommandResult toggleVideoRecording() override;
     PayloadTypes::CommandResult takePhoto() override;
     PayloadTypes::CommandResult setZoomLevel(double level) override;
+    PayloadTypes::CommandResult setViewMode(PayloadTypes::ViewMode mode) override;
 
     double absolutePitch() const override { return _pitchDeg; }
 
@@ -44,6 +45,7 @@ public:
     bool yawLock() const override { return _yawLock; }
 
     double zoomLevel() const override { return _zoomLevel; }
+    PayloadTypes::ViewMode viewMode() const override { return _viewMode; }
 
 private:
     void _identified(const QByteArray& hardwareIdPayload);
@@ -68,6 +70,7 @@ private:
     double _yawRate = 0.0;
     double _zoomLevel = 1.0;
     double _pendingZoomLevel = 1.0;
+    PayloadTypes::ViewMode _viewMode = PayloadTypes::ViewMode::Visible;
 
     static constexpr quint16 _commandPort = 37260;
 };

@@ -35,6 +35,7 @@ public:
     PayloadTypes::CommandResult trackPoint(const QPointF& point) override;
     PayloadTypes::CommandResult trackRectangle(const QRectF& rectangle) override;
     PayloadTypes::CommandResult stopTracking() override;
+    PayloadTypes::ViewMode viewMode() const override;
     double absolutePitch() const override;
     double bodyYaw() const override;
     double absoluteYaw() const override;

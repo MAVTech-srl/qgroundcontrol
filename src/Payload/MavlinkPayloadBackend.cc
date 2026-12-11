@@ -183,6 +183,24 @@ PayloadTypes::CommandResult MavlinkPayloadBackend::setViewMode(PayloadTypes::Vie
     return PayloadTypes::CommandResult::Unsupported;
 }
 
+PayloadTypes::ViewMode MavlinkPayloadBackend::viewMode() const
+{
+    MavlinkCameraControlInterface* camera = _camera();
+    if (!camera) {
+        return PayloadTypes::ViewMode::Visible;
+    }
+    switch (camera->thermalMode()) {
+        case MavlinkCameraControlInterface::THERMAL_FULL:
+            return PayloadTypes::ViewMode::Thermal;
+        case MavlinkCameraControlInterface::THERMAL_PIP:
+        case MavlinkCameraControlInterface::THERMAL_BLEND:
+            return PayloadTypes::ViewMode::SideBySide;
+        case MavlinkCameraControlInterface::THERMAL_OFF:
+        default:
+            return PayloadTypes::ViewMode::Visible;
+    }
+}
+
 PayloadTypes::CommandResult MavlinkPayloadBackend::trackPoint(const QPointF& point)
 {
     MavlinkCameraControlInterface* camera = _camera();
@@ -285,6 +303,8 @@ void MavlinkPayloadBackend::_connectSignals()
             emit capabilitiesChanged();
             if (MavlinkCameraControlInterface* camera = cameraManager->currentCameraInstance()) {
                 connect(camera, &MavlinkCameraControlInterface::zoomLevelChanged, this, &MavlinkPayloadBackend::stateChanged, Qt::UniqueConnection);
+                connect(camera, &MavlinkCameraControlInterface::thermalModeChanged, this,
+                        &MavlinkPayloadBackend::stateChanged, Qt::UniqueConnection);
             }
             emit stateChanged();
         };

@@ -31,6 +31,7 @@ class Payload : public QObject
     Q_PROPERTY(bool supportsVisibleView READ supportsVisibleView NOTIFY capabilitiesChanged)
     Q_PROPERTY(bool supportsThermalView READ supportsThermalView NOTIFY capabilitiesChanged)
     Q_PROPERTY(bool supportsSplitView READ supportsSplitView NOTIFY capabilitiesChanged)
+    Q_PROPERTY(bool supportsViewCycling READ supportsViewCycling NOTIFY capabilitiesChanged)
     Q_PROPERTY(bool supportsTracking READ supportsTracking NOTIFY capabilitiesChanged)
     Q_PROPERTY(bool supportsRangefinder READ supportsRangefinder NOTIFY capabilitiesChanged)
     Q_PROPERTY(double pitch READ pitch NOTIFY stateChanged)
@@ -41,6 +42,7 @@ class Payload : public QObject
     Q_PROPERTY(bool retracted READ retracted NOTIFY stateChanged)
     Q_PROPERTY(bool haveControl READ haveControl NOTIFY stateChanged)
     Q_PROPERTY(double range READ range NOTIFY stateChanged)
+    Q_PROPERTY(int viewMode READ viewMode NOTIFY stateChanged)
     Q_PROPERTY(QGeoCoordinate targetCoordinate READ targetCoordinate NOTIFY stateChanged)
 
 public:
@@ -66,6 +68,7 @@ public:
     bool supportsVisibleView() const;
     bool supportsThermalView() const;
     bool supportsSplitView() const;
+    bool supportsViewCycling() const;
     bool supportsTracking() const;
     bool supportsRangefinder() const;
     double pitch() const;
@@ -76,6 +79,7 @@ public:
     bool retracted() const;
     bool haveControl() const;
     double range() const;
+    int viewMode() const;
     QGeoCoordinate targetCoordinate() const;
 
     Q_INVOKABLE int center();
@@ -88,6 +92,7 @@ public:
     Q_INVOKABLE int toggleVideoRecording();
     Q_INVOKABLE int setZoomLevel(double level);
     Q_INVOKABLE int setViewMode(int viewMode);
+    Q_INVOKABLE int cycleViewMode();
     Q_INVOKABLE int trackPoint(const QPointF& point);
     Q_INVOKABLE int trackRectangle(const QRectF& rectangle);
     Q_INVOKABLE int stopTracking();

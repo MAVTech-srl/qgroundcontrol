@@ -70,6 +70,9 @@ bool MT11PayloadBackend::supports(PayloadTypes::Feature feature) const
         case PayloadTypes::Feature::Photo:
         case PayloadTypes::Feature::VideoRecording:
         case PayloadTypes::Feature::Zoom:
+        case PayloadTypes::Feature::VisibleView:
+        case PayloadTypes::Feature::ThermalView:
+        case PayloadTypes::Feature::SplitView:
             return true;
         default:
             return false;
@@ -183,6 +186,23 @@ PayloadTypes::CommandResult MT11PayloadBackend::setZoomLevel(double level)
     }
     _pendingZoomLevel = std::clamp(level, 0.0, 100.0);
     _zoomTimer.start();
+    return PayloadTypes::CommandResult::Accepted;
+}
+
+PayloadTypes::CommandResult MT11PayloadBackend::setViewMode(PayloadTypes::ViewMode mode)
+{
+    if (!isAvailable()) {
+        return PayloadTypes::CommandResult::NotConnected;
+    }
+    const QByteArray packet =
+        mode == PayloadTypes::ViewMode::Visible ? QByteArray::fromHex("55 66 01 02 00 00 00 11 00 02 70 F5")
+        : mode == PayloadTypes::ViewMode::Thermal ? QByteArray::fromHex("55 66 01 02 00 00 00 11 02 00 50 B3")
+                                                   : QByteArray::fromHex("55 66 01 02 00 00 00 11 03 02 23 A0");
+    if (!_sendPacket(packet)) {
+        return PayloadTypes::CommandResult::ProtocolError;
+    }
+    _viewMode = mode;
+    emit stateChanged();
     return PayloadTypes::CommandResult::Accepted;
 }
 
