@@ -38,6 +38,7 @@ public:
     double absolutePitch() const override;
     double bodyYaw() const override;
     double absoluteYaw() const override;
+    bool yawLock() const override;
     double zoomLevel() const override;
 
 private:

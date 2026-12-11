@@ -230,6 +230,12 @@ double MavlinkPayloadBackend::absoluteYaw() const
     return gimbal ? gimbal->absoluteYaw()->rawValue().toDouble() : qQNaN();
 }
 
+bool MavlinkPayloadBackend::yawLock() const
+{
+    Gimbal* gimbal = _activeGimbal();
+    return gimbal ? gimbal->yawLock() : false;
+}
+
 double MavlinkPayloadBackend::zoomLevel() const
 {
     MavlinkCameraControlInterface* camera = _camera();

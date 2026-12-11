@@ -58,6 +58,7 @@ bool SiyiA8PayloadBackend::supports(PayloadTypes::Feature feature) const
         case PayloadTypes::Feature::Attitude:
         case PayloadTypes::Feature::AttitudeRate:
         case PayloadTypes::Feature::Center:
+        case PayloadTypes::Feature::YawLock:
         case PayloadTypes::Feature::Photo:
         case PayloadTypes::Feature::VideoRecording:
             return true;
@@ -110,6 +111,21 @@ PayloadTypes::CommandResult SiyiA8PayloadBackend::center()
     }
     _pitchDeg = 0.0;
     _yawDeg = 0.0;
+    emit stateChanged();
+    return PayloadTypes::CommandResult::Accepted;
+}
+
+PayloadTypes::CommandResult SiyiA8PayloadBackend::setYawLock(bool lock)
+{
+    if (!isAvailable()) {
+        return PayloadTypes::CommandResult::NotConnected;
+    }
+    static const QByteArray lockPacket = QByteArray::fromHex("55 66 01 01 00 00 00 0C 03 57 FE");
+    static const QByteArray followPacket = QByteArray::fromHex("55 66 01 01 00 00 00 0C 04 B0 8E");
+    if (!_sendPacket(lock ? lockPacket : followPacket)) {
+        return PayloadTypes::CommandResult::ProtocolError;
+    }
+    _yawLock = lock;
     emit stateChanged();
     return PayloadTypes::CommandResult::Accepted;
 }

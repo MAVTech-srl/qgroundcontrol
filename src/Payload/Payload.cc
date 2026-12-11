@@ -348,6 +348,11 @@ double Payload::zoomLevel() const
 
 bool Payload::yawLock() const
 {
+    for (PayloadBackend* backend : _backends) {
+        if (backend->isAvailable() && backend->supports(PayloadTypes::Feature::YawLock)) {
+            return backend->yawLock();
+        }
+    }
     return false;
 }
 

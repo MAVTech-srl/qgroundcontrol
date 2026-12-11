@@ -96,6 +96,8 @@ public:
 
     virtual double absoluteYaw() const { return qQNaN(); }
 
+    virtual bool yawLock() const { return false; }
+
     virtual double zoomLevel() const { return qQNaN(); }
 
     virtual double range() const { return qQNaN(); }
