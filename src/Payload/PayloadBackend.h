@@ -74,6 +74,12 @@ public:
         return PayloadTypes::CommandResult::Unsupported;
     }
 
+    virtual PayloadTypes::CommandResult setThermalPalette(int palette)
+    {
+        Q_UNUSED(palette)
+        return PayloadTypes::CommandResult::Unsupported;
+    }
+
     virtual PayloadTypes::CommandResult trackPoint(const QPointF& point)
     {
         Q_UNUSED(point)

@@ -94,6 +94,15 @@ void PayloadTest::_mt11ZoomPackets()
     QCOMPARE(MT11PayloadBackend::_zoomPacket(100.0).mid(8, 2).toHex(), QByteArray("1e00"));
 }
 
+void PayloadTest::_mt11ThermalPalettePackets()
+{
+    QCOMPARE(MT11PayloadBackend::_thermalPalettePacket(0).toHex(' '), QByteArray("55 66 01 01 00 00 00 1b 00 d0 54"));
+    QCOMPARE(MT11PayloadBackend::_thermalPalettePacket(5).toHex(' '), QByteArray("55 66 01 01 00 00 00 1b 05 75 04"));
+    QCOMPARE(MT11PayloadBackend::_thermalPalettePacket(11).toHex(' '), QByteArray("55 66 01 01 00 00 00 1b 0b bb e5"));
+    QCOMPARE(MT11PayloadBackend::_thermalPalettePacket(-1), MT11PayloadBackend::_thermalPalettePacket(0));
+    QCOMPARE(MT11PayloadBackend::_thermalPalettePacket(12), MT11PayloadBackend::_thermalPalettePacket(11));
+}
+
 void PayloadTest::_networkCaptureFailures_data()
 {
     QTest::addColumn<bool>("isSiyiA8");

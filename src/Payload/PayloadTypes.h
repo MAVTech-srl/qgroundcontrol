@@ -23,6 +23,7 @@ public:
         VisibleView,
         ThermalView,
         SplitView,
+        ThermalPalette,
         PointTracking,
         RectangleTracking,
         Rangefinder

@@ -53,6 +53,7 @@ bool MavlinkPayloadBackend::supports(PayloadTypes::Feature feature) const
             return camera && camera->supportsTrackingRect();
         case PayloadTypes::Feature::VisibleView:
             return camera && camera->hasVideoStream();
+        case PayloadTypes::Feature::ThermalPalette:
         case PayloadTypes::Feature::Rangefinder:
             return false;
     }

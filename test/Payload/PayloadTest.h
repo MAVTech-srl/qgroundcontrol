@@ -13,6 +13,7 @@ private slots:
     void _mt11HardwareIdDetection();
     void _mt11CommandPackets();
     void _mt11ZoomPackets();
+    void _mt11ThermalPalettePackets();
     void _networkCaptureFailures_data();
     void _networkCaptureFailures();
     void _routingFallback();

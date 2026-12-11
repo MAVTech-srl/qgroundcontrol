@@ -73,6 +73,7 @@ bool MT11PayloadBackend::supports(PayloadTypes::Feature feature) const
         case PayloadTypes::Feature::VisibleView:
         case PayloadTypes::Feature::ThermalView:
         case PayloadTypes::Feature::SplitView:
+        case PayloadTypes::Feature::ThermalPalette:
             return true;
         default:
             return false;
@@ -206,6 +207,14 @@ PayloadTypes::CommandResult MT11PayloadBackend::setViewMode(PayloadTypes::ViewMo
     return PayloadTypes::CommandResult::Accepted;
 }
 
+PayloadTypes::CommandResult MT11PayloadBackend::setThermalPalette(int palette)
+{
+    if (!isAvailable()) {
+        return PayloadTypes::CommandResult::NotConnected;
+    }
+    return _sendPacket(_thermalPalettePacket(palette)) ? PayloadTypes::CommandResult::Accepted : PayloadTypes::CommandResult::ProtocolError;
+}
+
 double MT11PayloadBackend::absoluteYaw() const
 {
     if (!std::isfinite(_yawDeg) || !_vehicle) {
@@ -312,6 +321,14 @@ QByteArray MT11PayloadBackend::_zoomPacket(double level)
     QByteArray packet = QByteArray::fromHex("55 66 01 02 00 00 00 0F");
     packet.append(static_cast<char>(zoomValue));
     packet.append('\0');
+    SiyiProtocol::appendCrc(packet);
+    return packet;
+}
+
+QByteArray MT11PayloadBackend::_thermalPalettePacket(int palette)
+{
+    QByteArray packet = QByteArray::fromHex("55 66 01 01 00 00 00 1B");
+    packet.append(static_cast<char>(std::clamp(palette, 0, 11)));
     SiyiProtocol::appendCrc(packet);
     return packet;
 }

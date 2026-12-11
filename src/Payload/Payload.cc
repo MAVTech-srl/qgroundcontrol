@@ -152,6 +152,11 @@ bool Payload::supportsViewCycling() const
     return supportsVisibleView() && supportsThermalView() && supportsSplitView();
 }
 
+bool Payload::supportsThermalPalette() const
+{
+    return _supports(PayloadTypes::Feature::ThermalPalette);
+}
+
 bool Payload::supportsTracking() const
 {
     return _supports(PayloadTypes::Feature::PointTracking) || _supports(PayloadTypes::Feature::RectangleTracking);
@@ -281,6 +286,13 @@ int Payload::cycleViewMode()
     const auto current = static_cast<PayloadTypes::ViewMode>(viewMode());
     const auto next = (current == PayloadTypes::ViewMode::Visible) ? PayloadTypes::ViewMode::Thermal : (current == PayloadTypes::ViewMode::Thermal) ? PayloadTypes::ViewMode::SideBySide : PayloadTypes::ViewMode::Visible;
     return setViewMode(static_cast<int>(next));
+}
+
+int Payload::setThermalPalette(int palette)
+{
+    return static_cast<int>(_dispatch(PayloadTypes::Feature::ThermalPalette, [palette](PayloadBackend& backend) {
+        return backend.setThermalPalette(palette);
+    }));
 }
 
 int Payload::viewMode() const

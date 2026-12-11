@@ -265,6 +265,48 @@ Item {
             }
 
             SettingsGroupLayout {
+                heading:        qsTr("Thermal Color Palette")
+                visible:        payload && payload.supportsThermalPalette
+
+                GridLayout {
+                    Layout.fillWidth: true
+                    columns: 3
+
+                    Repeater {
+                        model: [
+                            { name: qsTr("White Hot"), value: 0, swatch: "#ffffff" },
+                            { name: qsTr("Sepia"), value: 2, swatch: "#b78b55" },
+                            { name: qsTr("Ironbow"), value: 3, swatch: "#b33d86" },
+                            { name: qsTr("Rainbow"), value: 4, swatch: "#4080ff" },
+                            { name: qsTr("Night"), value: 5, swatch: "#202060" },
+                            { name: qsTr("Aurora"), value: 6, swatch: "#8a2be2" },
+                            { name: qsTr("Red Hot"), value: 7, swatch: "#d92020" },
+                            { name: qsTr("Jungle"), value: 8, swatch: "#287a35" },
+                            { name: qsTr("Medical"), value: 9, swatch: "#00a8a8" },
+                            { name: qsTr("Black Hot"), value: 10, swatch: "#000000" },
+                            { name: qsTr("Glory Hot"), value: 11, swatch: "#ff8a00" }
+                        ]
+
+                        QGCButton {
+                            Layout.fillWidth: true
+                            text: modelData.name
+                            onClicked: payload.setThermalPalette(modelData.value)
+
+                            Rectangle {
+                                anchors.left: parent.left
+                                anchors.top: parent.top
+                                anchors.bottom: parent.bottom
+                                anchors.margins: parent.height / 5
+                                width: parent.height / 3
+                                radius: height / 4
+                                color: modelData.swatch
+                            }
+                        }
+                    }
+                }
+            }
+
+            SettingsGroupLayout {
                 heading:        qsTr("Zoom speed")
                 showDividers:   false
 

@@ -36,6 +36,7 @@ public:
     PayloadTypes::CommandResult takePhoto() override;
     PayloadTypes::CommandResult setZoomLevel(double level) override;
     PayloadTypes::CommandResult setViewMode(PayloadTypes::ViewMode mode) override;
+    PayloadTypes::CommandResult setThermalPalette(int palette) override;
 
     double absolutePitch() const override { return _pitchDeg; }
 
@@ -55,6 +56,7 @@ private:
     static QByteArray _attitudePacket(double yawDeg, double pitchDeg);
     static QByteArray _ratePacket(double yawRateDegS, double pitchRateDegS);
     static QByteArray _zoomPacket(double level);
+    static QByteArray _thermalPalettePacket(int palette);
 
     Vehicle* _vehicle = nullptr;
     QTimer _zoomTimer;
