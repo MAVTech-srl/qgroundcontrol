@@ -46,12 +46,17 @@ void SiyiProtocol::readCaptureReplies(QUdpSocket& socket, const QHostAddress& ho
         const qsizetype replySize = static_cast<quint8>(packet[3]) + (static_cast<quint8>(packet[4]) << 8);
         const bool systemInfo = packet[7] == 0x0A && replySize >= 4;
         const bool captureFeedback = packet[7] == 0x0B && replySize == 1;
-        if (packet.size() != replySize + 10 || (!systemInfo && !captureFeedback)) {
+        if (packet.size() != replySize + 10) {
             continue;
         }
         QByteArray verifiedPacket = packet.chopped(2);
         appendCrc(verifiedPacket);
         if (verifiedPacket != packet) {
+            continue;
+        }
+
+        backend.handleProtocolReply(static_cast<quint8>(packet[7]), packet.mid(8, replySize));
+        if (!systemInfo && !captureFeedback) {
             continue;
         }
 

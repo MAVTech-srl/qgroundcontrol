@@ -103,6 +103,28 @@ void PayloadTest::_mt11ThermalPalettePackets()
     QCOMPARE(MT11PayloadBackend::_thermalPalettePacket(12), MT11PayloadBackend::_thermalPalettePacket(11));
 }
 
+void PayloadTest::_mt11TrackingPackets()
+{
+    QCOMPARE(MT11PayloadBackend::_trackingModePacket(true).toHex(' '),
+             QByteArray("55 66 01 01 00 00 00 55 01 32 6a"));
+    QCOMPARE(MT11PayloadBackend::_trackingModePacket(false).toHex(' '),
+             QByteArray("55 66 01 01 00 00 00 55 00 13 7a"));
+    QCOMPARE(MT11PayloadBackend::_trackingPointPacket(QPointF(0.5, 0.5), QSize(1280, 720)).toHex(' '),
+             QByteArray("55 66 01 09 00 00 00 56 01 80 02 68 01 00 00 00 00 67 1a"));
+    QCOMPARE(
+        MT11PayloadBackend::_trackingRectanglePacket(QRectF(0.25, 0.1, 0.5, 0.8), QSize(1280, 720)).toHex(' '),
+        QByteArray("55 66 01 09 00 00 00 56 01 40 01 48 00 bf 03 87 02 cf 88"));
+    QCOMPARE(MT11PayloadBackend::_stopTrackingPacket().toHex(' '),
+             QByteArray("55 66 01 09 00 00 00 56 00 00 00 00 00 00 00 00 00 2d 94"));
+
+    MT11PayloadBackend backend(nullptr, nullptr);
+    QVERIFY(!backend.trackingEnabled());
+    backend.handleProtocolReply(0x55, QByteArray::fromHex("01 00"));
+    QVERIFY(backend.trackingEnabled());
+    backend.handleProtocolReply(0x55, QByteArray::fromHex("00 00"));
+    QVERIFY(!backend.trackingEnabled());
+}
+
 void PayloadTest::_networkCaptureFailures_data()
 {
     QTest::addColumn<bool>("isSiyiA8");

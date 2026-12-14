@@ -358,11 +358,12 @@ Rectangle {
                 id: trackingControls
                 Layout.alignment: Qt.AlignHCenter
                 spacing: 0
-                visible: _camera.hasTracking
+                visible: _camera.hasTracking || (_payload && _payload.supportsTracking)
 
                 Rectangle {
                     Layout.alignment: Qt.AlignHCenter
-                    color: _camera.trackingEnabled ? qgcPal.colorRed : qgcPal.windowShadeLight
+                    color: ((_payload && _payload.supportsTracking) ? _payload.trackingEnabled : _camera.trackingEnabled)
+                            ? qgcPal.colorRed : qgcPal.windowShadeLight
                     Layout.preferredWidth: ScreenTools.defaultFontPixelWidth * 6
                     Layout.preferredHeight: Layout.preferredWidth
                     border.color: qgcPal.buttonText
@@ -376,10 +377,18 @@ Rectangle {
                         fillMode: Image.PreserveAspectFit
                         sourceSize.height: height
                         color: qgcPal.text
+                    }
 
-                        MouseArea {
-                            anchors.fill: parent
-                            onClicked: {
+                    MouseArea {
+                        anchors.fill: parent
+                        onClicked: {
+                            if (_payload && _payload.supportsTracking) {
+                                const enabled = !_payload.trackingEnabled
+                                _payload.setTrackingEnabled(enabled)
+                                if (!enabled) {
+                                    _payload.stopTracking()
+                                }
+                            } else {
                                 _camera.trackingEnabled = !_camera.trackingEnabled;
                                 if (!_camera.trackingEnabled) {
                                     _camera.stopTracking()

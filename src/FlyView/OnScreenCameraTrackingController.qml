@@ -4,6 +4,7 @@ Item {
     id: rootItem
 
     required property var  camera
+    property var payload
     required property real videoWidth
     required property real videoHeight
 
@@ -14,9 +15,9 @@ Item {
     property real _dragCurrentX: 0
     property real _dragCurrentY: 0
 
-    readonly property bool _trackingEnabled: camera && camera.trackingEnabled
-    readonly property bool _canTrackPoint: _trackingEnabled && camera.supportsTrackingPoint
-    readonly property bool _canTrackRect: _trackingEnabled && camera.supportsTrackingRect
+    readonly property bool _trackingEnabled: payload && payload.supportsTracking ? payload.trackingEnabled : camera && camera.trackingEnabled
+    readonly property bool _canTrackPoint: _trackingEnabled && (payload && payload.supportsPointTracking || camera && camera.supportsTrackingPoint)
+    readonly property bool _canTrackRect: _trackingEnabled && (payload && payload.supportsRectangleTracking || camera && camera.supportsTrackingRect)
 
     function mouseClicked(mouseX, mouseY) {
         if (!_canTrackPoint) {
@@ -31,7 +32,11 @@ Item {
         var nx = Math.max(Math.min((mouseX - marginH) / videoWidth, 1.0), 0.0)
         var ny = Math.max(Math.min((mouseY - marginV) / videoHeight, 1.0), 0.0)
         var pointRadius = 20
-        camera.startTrackingPoint(Qt.point(nx, ny), Math.min(pointRadius / videoWidth, 1.0))
+        if (payload && payload.supportsPointTracking) {
+            payload.trackPoint(Qt.point(nx, ny))
+        } else {
+            camera.startTrackingPoint(Qt.point(nx, ny), Math.min(pointRadius / videoWidth, 1.0))
+        }
     }
 
     function mouseDragStart(mouseX, mouseY) {
@@ -96,7 +101,11 @@ Item {
         }
 
         // Drag = rectangle tracking
-        camera.startTrackingRect(Qt.rect(x0, y0, w, h))
+        if (payload && payload.supportsRectangleTracking) {
+            payload.trackRectangle(Qt.rect(x0, y0, w, h))
+        } else {
+            camera.startTrackingRect(Qt.rect(x0, y0, w, h))
+        }
 
         _dragStartX = 0
         _dragStartY = 0
@@ -117,7 +126,7 @@ Item {
     // --- Tracking status overlay (red rectangle/circle from camera feedback) ---
     // Coordinates are normalized to the video frame (0.0–1.0). Convert to screen
     // pixels by scaling by the displayed video size and offsetting by letterbox margins.
-    readonly property bool _trackingActive: _trackingEnabled && camera.trackingImageIsActive
+    readonly property bool _trackingActive: _trackingEnabled && camera && camera.trackingImageIsActive
     readonly property bool _isPoint: _trackingActive && camera.trackingImageIsPoint
     readonly property real _marginH: (rootItem.width - videoWidth) / 2
     readonly property real _marginV: (rootItem.height - videoHeight) / 2

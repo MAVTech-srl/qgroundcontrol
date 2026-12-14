@@ -202,6 +202,22 @@ PayloadTypes::ViewMode MavlinkPayloadBackend::viewMode() const
     }
 }
 
+bool MavlinkPayloadBackend::trackingEnabled() const
+{
+    MavlinkCameraControlInterface* camera = _camera();
+    return camera && camera->trackingEnabled();
+}
+
+PayloadTypes::CommandResult MavlinkPayloadBackend::setTrackingEnabled(bool enabled)
+{
+    MavlinkCameraControlInterface* camera = _camera();
+    if (!camera || !camera->hasTracking()) {
+        return PayloadTypes::CommandResult::Unsupported;
+    }
+    camera->setTrackingEnabled(enabled);
+    return PayloadTypes::CommandResult::Accepted;
+}
+
 PayloadTypes::CommandResult MavlinkPayloadBackend::trackPoint(const QPointF& point)
 {
     MavlinkCameraControlInterface* camera = _camera();
@@ -305,6 +321,8 @@ void MavlinkPayloadBackend::_connectSignals()
             if (MavlinkCameraControlInterface* camera = cameraManager->currentCameraInstance()) {
                 connect(camera, &MavlinkCameraControlInterface::zoomLevelChanged, this, &MavlinkPayloadBackend::stateChanged, Qt::UniqueConnection);
                 connect(camera, &MavlinkCameraControlInterface::thermalModeChanged, this,
+                        &MavlinkPayloadBackend::stateChanged, Qt::UniqueConnection);
+                connect(camera, &MavlinkCameraControlInterface::trackingEnabledChanged, this,
                         &MavlinkPayloadBackend::stateChanged, Qt::UniqueConnection);
             }
             emit stateChanged();

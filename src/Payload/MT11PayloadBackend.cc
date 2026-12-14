@@ -12,6 +12,7 @@
 #include "SettingsManager.h"
 #include "SiyiProtocol.h"
 #include "Vehicle.h"
+#include "VideoManager.h"
 
 QGC_LOGGING_CATEGORY(Mt11PayloadLog, "Payload.Mt11")
 
@@ -74,6 +75,8 @@ bool MT11PayloadBackend::supports(PayloadTypes::Feature feature) const
         case PayloadTypes::Feature::ThermalView:
         case PayloadTypes::Feature::SplitView:
         case PayloadTypes::Feature::ThermalPalette:
+        case PayloadTypes::Feature::PointTracking:
+        case PayloadTypes::Feature::RectangleTracking:
             return true;
         default:
             return false;
@@ -215,6 +218,65 @@ PayloadTypes::CommandResult MT11PayloadBackend::setThermalPalette(int palette)
     return _sendPacket(_thermalPalettePacket(palette)) ? PayloadTypes::CommandResult::Accepted : PayloadTypes::CommandResult::ProtocolError;
 }
 
+PayloadTypes::CommandResult MT11PayloadBackend::setTrackingEnabled(bool enabled)
+{
+    if (!isAvailable()) {
+        return PayloadTypes::CommandResult::NotConnected;
+    }
+    if (!_sendPacket(_trackingModePacket(enabled))) {
+        return PayloadTypes::CommandResult::ProtocolError;
+    }
+    _trackingEnabled = enabled;
+    emit stateChanged();
+    return PayloadTypes::CommandResult::Accepted;
+}
+
+PayloadTypes::CommandResult MT11PayloadBackend::trackPoint(const QPointF& point)
+{
+    if (!isAvailable()) {
+        return PayloadTypes::CommandResult::NotConnected;
+    }
+    const QSize size = VideoManager::instance()->videoSize();
+    const QSize videoSize = size.isValid() ? size : QSize(1280, 720);
+    return _sendPacket(_trackingPointPacket(point, videoSize)) ? PayloadTypes::CommandResult::Accepted : PayloadTypes::CommandResult::ProtocolError;
+}
+
+PayloadTypes::CommandResult MT11PayloadBackend::trackRectangle(const QRectF& rectangle)
+{
+    if (!isAvailable()) {
+        return PayloadTypes::CommandResult::NotConnected;
+    }
+    const QSize size = VideoManager::instance()->videoSize();
+    const QSize videoSize = size.isValid() ? size : QSize(1280, 720);
+    return _sendPacket(_trackingRectanglePacket(rectangle, videoSize)) ? PayloadTypes::CommandResult::Accepted : PayloadTypes::CommandResult::ProtocolError;
+}
+
+PayloadTypes::CommandResult MT11PayloadBackend::stopTracking()
+{
+    if (!isAvailable()) {
+        return PayloadTypes::CommandResult::NotConnected;
+    }
+    return _sendPacket(_stopTrackingPacket()) ? PayloadTypes::CommandResult::Accepted : PayloadTypes::CommandResult::ProtocolError;
+}
+
+void MT11PayloadBackend::handleProtocolReply(quint8 command, const QByteArray& payload)
+{
+    if (command == 0x55 && payload.size() == 2) {
+        const bool enabled = static_cast<quint8>(payload[0]) != 0 && static_cast<quint8>(payload[1]) == 0;
+        if (_trackingEnabled != enabled) {
+            _trackingEnabled = enabled;
+            emit stateChanged();
+        }
+        if (static_cast<quint8>(payload[1]) != 0) {
+            qCWarning(Mt11PayloadLog) << "AI tracking mode rejected by MT11, status:" << static_cast<quint8>(payload[1]);
+        }
+        return;
+    }
+    if (command == 0x56 && payload.size() == 1 && static_cast<quint8>(payload[0]) != 1) {
+        qCWarning(Mt11PayloadLog) << "AI tracking target rejected by MT11, status:" << static_cast<quint8>(payload[0]);
+    }
+}
+
 double MT11PayloadBackend::absoluteYaw() const
 {
     if (!std::isfinite(_yawDeg) || !_vehicle) {
@@ -252,6 +314,7 @@ void MT11PayloadBackend::_setAvailable(bool available)
         _zoomTimer.stop();
         _recordingStatusTimer.stop();
         resetCaptureState();
+        _trackingEnabled = false;
         _rateTimer.stop();
         _pitchRate = 0.0;
         _yawRate = 0.0;
@@ -329,6 +392,51 @@ QByteArray MT11PayloadBackend::_thermalPalettePacket(int palette)
 {
     QByteArray packet = QByteArray::fromHex("55 66 01 01 00 00 00 1B");
     packet.append(static_cast<char>(std::clamp(palette, 0, 11)));
+    SiyiProtocol::appendCrc(packet);
+    return packet;
+}
+
+QByteArray MT11PayloadBackend::_trackingModePacket(bool enabled)
+{
+    QByteArray packet = QByteArray::fromHex("55 66 01 01 00 00 00 55");
+    packet.append(static_cast<char>(enabled));
+    SiyiProtocol::appendCrc(packet);
+    return packet;
+}
+
+static void appendTrackingCoordinate(QByteArray& packet, double normalized, int dimension)
+{
+    const double clamped = std::clamp(std::isfinite(normalized) ? normalized : 0.0, 0.0, 1.0);
+    const quint16 coordinate = static_cast<quint16>(std::clamp(qRound(clamped * (dimension - 1)), 0, static_cast<int>(std::numeric_limits<quint16>::max())));
+    packet.append(static_cast<char>(coordinate & 0xFF));
+    packet.append(static_cast<char>(coordinate >> 8));
+}
+
+QByteArray MT11PayloadBackend::_trackingPointPacket(const QPointF& point, const QSize& videoSize)
+{
+    QByteArray packet = QByteArray::fromHex("55 66 01 09 00 00 00 56 01");
+    appendTrackingCoordinate(packet, point.x(), videoSize.width());
+    appendTrackingCoordinate(packet, point.y(), videoSize.height());
+    packet.append(4, '\0');
+    SiyiProtocol::appendCrc(packet);
+    return packet;
+}
+
+QByteArray MT11PayloadBackend::_trackingRectanglePacket(const QRectF& rectangle, const QSize& videoSize)
+{
+    QByteArray packet = QByteArray::fromHex("55 66 01 09 00 00 00 56 01");
+    appendTrackingCoordinate(packet, rectangle.left(), videoSize.width());
+    appendTrackingCoordinate(packet, rectangle.top(), videoSize.height());
+    appendTrackingCoordinate(packet, rectangle.right(), videoSize.width());
+    appendTrackingCoordinate(packet, rectangle.bottom(), videoSize.height());
+    SiyiProtocol::appendCrc(packet);
+    return packet;
+}
+
+QByteArray MT11PayloadBackend::_stopTrackingPacket()
+{
+    QByteArray packet = QByteArray::fromHex("55 66 01 09 00 00 00 56 00");
+    packet.append(8, '\0');
     SiyiProtocol::appendCrc(packet);
     return packet;
 }

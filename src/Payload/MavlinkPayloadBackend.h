@@ -32,10 +32,12 @@ public:
     PayloadTypes::CommandResult takePhoto() override;
     PayloadTypes::CommandResult setZoomLevel(double level) override;
     PayloadTypes::CommandResult setViewMode(PayloadTypes::ViewMode mode) override;
+    PayloadTypes::CommandResult setTrackingEnabled(bool enabled) override;
     PayloadTypes::CommandResult trackPoint(const QPointF& point) override;
     PayloadTypes::CommandResult trackRectangle(const QRectF& rectangle) override;
     PayloadTypes::CommandResult stopTracking() override;
     PayloadTypes::ViewMode viewMode() const override;
+    bool trackingEnabled() const override;
     double absolutePitch() const override;
     double bodyYaw() const override;
     double absoluteYaw() const override;

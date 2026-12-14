@@ -34,6 +34,9 @@ class Payload : public QObject
     Q_PROPERTY(bool supportsViewCycling READ supportsViewCycling NOTIFY capabilitiesChanged)
     Q_PROPERTY(bool supportsThermalPalette READ supportsThermalPalette NOTIFY capabilitiesChanged)
     Q_PROPERTY(bool supportsTracking READ supportsTracking NOTIFY capabilitiesChanged)
+    Q_PROPERTY(bool supportsPointTracking READ supportsPointTracking NOTIFY capabilitiesChanged)
+    Q_PROPERTY(bool supportsRectangleTracking READ supportsRectangleTracking NOTIFY capabilitiesChanged)
+    Q_PROPERTY(bool trackingEnabled READ trackingEnabled NOTIFY stateChanged)
     Q_PROPERTY(bool supportsRangefinder READ supportsRangefinder NOTIFY capabilitiesChanged)
     Q_PROPERTY(double pitch READ pitch NOTIFY stateChanged)
     Q_PROPERTY(double bodyYaw READ bodyYaw NOTIFY stateChanged)
@@ -72,6 +75,9 @@ public:
     bool supportsViewCycling() const;
     bool supportsThermalPalette() const;
     bool supportsTracking() const;
+    bool supportsPointTracking() const;
+    bool supportsRectangleTracking() const;
+    bool trackingEnabled() const;
     bool supportsRangefinder() const;
     double pitch() const;
     double bodyYaw() const;
@@ -96,6 +102,7 @@ public:
     Q_INVOKABLE int setViewMode(int viewMode);
     Q_INVOKABLE int cycleViewMode();
     Q_INVOKABLE int setThermalPalette(int palette);
+    Q_INVOKABLE int setTrackingEnabled(bool enabled);
     Q_INVOKABLE int trackPoint(const QPointF& point);
     Q_INVOKABLE int trackRectangle(const QRectF& rectangle);
     Q_INVOKABLE int stopTracking();

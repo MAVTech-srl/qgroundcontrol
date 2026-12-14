@@ -159,7 +159,28 @@ bool Payload::supportsThermalPalette() const
 
 bool Payload::supportsTracking() const
 {
-    return _supports(PayloadTypes::Feature::PointTracking) || _supports(PayloadTypes::Feature::RectangleTracking);
+    return supportsPointTracking() || supportsRectangleTracking();
+}
+
+bool Payload::supportsPointTracking() const
+{
+    return _supports(PayloadTypes::Feature::PointTracking);
+}
+
+bool Payload::supportsRectangleTracking() const
+{
+    return _supports(PayloadTypes::Feature::RectangleTracking);
+}
+
+bool Payload::trackingEnabled() const
+{
+    if (PayloadBackend* const backend = _availableBackend(PayloadTypes::Feature::PointTracking)) {
+        return backend->trackingEnabled();
+    }
+    if (PayloadBackend* const backend = _availableBackend(PayloadTypes::Feature::RectangleTracking)) {
+        return backend->trackingEnabled();
+    }
+    return false;
 }
 
 bool Payload::supportsRangefinder() const
@@ -293,6 +314,15 @@ int Payload::setThermalPalette(int palette)
     return static_cast<int>(_dispatch(PayloadTypes::Feature::ThermalPalette, [palette](PayloadBackend& backend) {
         return backend.setThermalPalette(palette);
     }));
+}
+
+int Payload::setTrackingEnabled(bool enabled)
+{
+    const PayloadTypes::Feature feature = _availableBackend(PayloadTypes::Feature::PointTracking)
+                                             ? PayloadTypes::Feature::PointTracking
+                                             : PayloadTypes::Feature::RectangleTracking;
+    return static_cast<int>(
+        _dispatch(feature, [enabled](PayloadBackend& backend) { return backend.setTrackingEnabled(enabled); }));
 }
 
 int Payload::viewMode() const

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QtCore/QByteArray>
 #include <QtCore/QDateTime>
 #include <QtCore/QObject>
 #include <QtCore/QPointF>
@@ -80,6 +81,12 @@ public:
         return PayloadTypes::CommandResult::Unsupported;
     }
 
+    virtual PayloadTypes::CommandResult setTrackingEnabled(bool enabled)
+    {
+        Q_UNUSED(enabled)
+        return PayloadTypes::CommandResult::Unsupported;
+    }
+
     virtual PayloadTypes::CommandResult trackPoint(const QPointF& point)
     {
         Q_UNUSED(point)
@@ -96,6 +103,12 @@ public:
 
     virtual PayloadTypes::CommandResult measureRange() { return PayloadTypes::CommandResult::Unsupported; }
 
+    virtual void handleProtocolReply(quint8 command, const QByteArray& payload)
+    {
+        Q_UNUSED(command)
+        Q_UNUSED(payload)
+    }
+
     virtual double absolutePitch() const { return qQNaN(); }
 
     virtual double bodyYaw() const { return qQNaN(); }
@@ -111,6 +124,8 @@ public:
     virtual QGeoCoordinate targetCoordinate() const { return {}; }
 
     virtual PayloadTypes::ViewMode viewMode() const { return PayloadTypes::ViewMode::Visible; }
+
+    virtual bool trackingEnabled() const { return false; }
 
     int capturedPhotoCount() const { return _capturedPhotoCount; }
 
