@@ -65,6 +65,14 @@
             "label": "Video Grid Lines"
         },
         {
+            "name": "crosshair",
+            "shortDesc": "Video Crosshair",
+            "longDesc": "Displays a crosshair with a clear center over the video view.",
+            "type": "bool",
+            "default": false,
+            "label": "Video Crosshair"
+        },
+        {
             "name": "videoFit",
             "shortDesc": "Video Display Fit",
             "longDesc": "Handle Video Aspect Ratio.",

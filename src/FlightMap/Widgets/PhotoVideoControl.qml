@@ -466,7 +466,7 @@ Rectangle {
                         flow: GridLayout.TopToBottom
                         rows: dynamicRows + _camera.activeSettings.length
 
-                        property int dynamicRows: 10
+                        property int dynamicRows: 11
 
                         // First column
                         QGCLabel {
@@ -516,6 +516,12 @@ Rectangle {
 
                         QGCLabel {
                             text: qsTr("Video Grid Lines")
+                            visible: _camera.hasVideoStream
+                            onVisibleChanged: gridLayout.dynamicRows += visible ? 1 : -1
+                        }
+
+                        QGCLabel {
+                            text: qsTr("Video Crosshair")
                             visible: _camera.hasVideoStream
                             onVisibleChanged: gridLayout.dynamicRows += visible ? 1 : -1
                         }
@@ -660,6 +666,12 @@ Rectangle {
                             checked: _videoSettings.gridLines.rawValue
                             visible: _camera.hasVideoStream
                             onClicked: _videoSettings.gridLines.rawValue = checked ? 1 : 0
+                        }
+
+                        QGCCheckBoxSlider {
+                            checked: _videoSettings.crosshair.rawValue
+                            visible: _camera.hasVideoStream
+                            onClicked: _videoSettings.crosshair.rawValue = checked ? 1 : 0
                         }
 
                         FactComboBox {
