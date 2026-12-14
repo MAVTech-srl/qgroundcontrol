@@ -78,6 +78,103 @@ Rectangle {
         }
 
         ColumnLayout {
+            Layout.alignment: Qt.AlignHCenter
+            Layout.fillHeight: false
+            spacing: _margins
+
+            ColumnLayout {
+                id: trackingControls
+                Layout.alignment: Qt.AlignHCenter
+                spacing: 0
+                visible: _camera.hasTracking || (_payload && _payload.supportsTracking)
+
+                Rectangle {
+                    Layout.alignment: Qt.AlignHCenter
+                    color: ((_payload && _payload.supportsTracking) ? _payload.trackingEnabled : _camera.trackingEnabled)
+                            ? qgcPal.colorRed : qgcPal.windowShadeLight
+                    Layout.preferredWidth: ScreenTools.defaultFontPixelWidth * 6
+                    Layout.preferredHeight: Layout.preferredWidth
+                    border.color: qgcPal.buttonText
+                    border.width: 3
+
+                    QGCColoredImage {
+                        height: parent.height * 0.5
+                        width: height
+                        anchors.centerIn: parent
+                        source: "/qmlimages/TrackingIcon.svg"
+                        fillMode: Image.PreserveAspectFit
+                        sourceSize.height: height
+                        color: qgcPal.text
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        onClicked: {
+                            if (_payload && _payload.supportsTracking) {
+                                const enabled = !_payload.trackingEnabled
+                                _payload.setTrackingEnabled(enabled)
+                                if (!enabled) {
+                                    _payload.stopTracking()
+                                }
+                            } else {
+                                _camera.trackingEnabled = !_camera.trackingEnabled;
+                                if (!_camera.trackingEnabled) {
+                                    _camera.stopTracking()
+                                }
+                            }
+                        }
+                    }
+                }
+
+                QGCLabel {
+                    Layout.alignment: Qt.AlignHCenter
+                    text: qsTr("Camera Tracking")
+                    font.pointSize: ScreenTools.smallFontPointSize
+                }
+            }
+
+            ColumnLayout {
+                Layout.alignment: Qt.AlignHCenter
+                spacing: 0
+                visible: _payload && _payload.supportsViewCycling
+
+                Rectangle {
+                    Layout.alignment: Qt.AlignHCenter
+                    color: qgcPal.windowShadeLight
+                    Layout.preferredWidth: ScreenTools.defaultFontPixelWidth * 6
+                    Layout.preferredHeight: Layout.preferredWidth
+                    border.color: qgcPal.buttonText
+                    border.width: 3
+
+                    QGCLabel {
+                        anchors.centerIn: parent
+                        text: {
+                            switch (_payload ? _payload.viewMode : 0) {
+                            case 1:
+                                return qsTr("TIR")
+                            case 2:
+                                return qsTr("V/T")
+                            default:
+                                return qsTr("VIS")
+                            }
+                        }
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        onClicked: _payload.cycleViewMode()
+                    }
+                }
+
+                QGCLabel {
+                    Layout.alignment: Qt.AlignHCenter
+                    text: qsTr("View Mode")
+                    font.pointSize: ScreenTools.smallFontPointSize
+                }
+            }
+        }
+
+        ColumnLayout {
             spacing: _margins
 
             // Camera name
@@ -199,8 +296,7 @@ Rectangle {
 
                     MouseArea {
                         anchors.fill: parent
-                        onClicked: (_payload && _payload.supportsVideoRecording) ?
-                                       _payload.toggleVideoRecording() : _camera.toggleVideoRecording()
+                        onClicked: (_payload && _payload.supportsVideoRecording) ? _payload.toggleVideoRecording() : _camera.toggleVideoRecording()
                     }
                 }
 
@@ -351,84 +447,6 @@ Rectangle {
                     text: qsTr("Battery: ") + _camera.batteryRemainingStr
                     font.pointSize: ScreenTools.defaultFontPointSize
                     visible: _camera.batteryRemaining >= 0
-                }
-            }
-
-            ColumnLayout {
-                id: trackingControls
-                Layout.alignment: Qt.AlignHCenter
-                spacing: 0
-                visible: _camera.hasTracking || (_payload && _payload.supportsTracking)
-
-                Rectangle {
-                    Layout.alignment: Qt.AlignHCenter
-                    color: ((_payload && _payload.supportsTracking) ? _payload.trackingEnabled : _camera.trackingEnabled)
-                            ? qgcPal.colorRed : qgcPal.windowShadeLight
-                    Layout.preferredWidth: ScreenTools.defaultFontPixelWidth * 6
-                    Layout.preferredHeight: Layout.preferredWidth
-                    border.color: qgcPal.buttonText
-                    border.width: 3
-
-                    QGCColoredImage {
-                        height: parent.height * 0.5
-                        width: height
-                        anchors.centerIn: parent
-                        source: "/qmlimages/TrackingIcon.svg"
-                        fillMode: Image.PreserveAspectFit
-                        sourceSize.height: height
-                        color: qgcPal.text
-                    }
-
-                    MouseArea {
-                        anchors.fill: parent
-                        onClicked: {
-                            if (_payload && _payload.supportsTracking) {
-                                const enabled = !_payload.trackingEnabled
-                                _payload.setTrackingEnabled(enabled)
-                                if (!enabled) {
-                                    _payload.stopTracking()
-                                }
-                            } else {
-                                _camera.trackingEnabled = !_camera.trackingEnabled;
-                                if (!_camera.trackingEnabled) {
-                                    _camera.stopTracking()
-                                }
-                            }
-                        }
-                    }
-                }
-
-                QGCLabel {
-                    Layout.alignment: Qt.AlignHCenter
-                    text: qsTr("Camera Tracking")
-                    font.pointSize: ScreenTools.smallFontPointSize
-                }
-            }
-
-            ColumnLayout {
-                Layout.alignment: Qt.AlignHCenter
-                spacing: 0
-                visible: _payload && _payload.supportsViewCycling
-
-                QGCButton {
-                    Layout.alignment: Qt.AlignHCenter
-                    text: {
-                        switch (_payload ? _payload.viewMode : 0) {
-                        case 1:
-                            return qsTr("TIR")
-                        case 2:
-                            return qsTr("V | T")
-                        default:
-                            return qsTr("VIS")
-                        }
-                    }
-                    onClicked: _payload.cycleViewMode()
-                }
-
-                QGCLabel {
-                    Layout.alignment: Qt.AlignHCenter
-                    text: qsTr("View Mode")
-                    font.pointSize: ScreenTools.smallFontPointSize
                 }
             }
 
