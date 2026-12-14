@@ -101,6 +101,12 @@ public:
 
     virtual PayloadTypes::CommandResult stopTracking() { return PayloadTypes::CommandResult::Unsupported; }
 
+    virtual PayloadTypes::CommandResult setRangefinderEnabled(bool enabled)
+    {
+        Q_UNUSED(enabled)
+        return PayloadTypes::CommandResult::Unsupported;
+    }
+
     virtual PayloadTypes::CommandResult measureRange() { return PayloadTypes::CommandResult::Unsupported; }
 
     virtual void handleProtocolReply(quint8 command, const QByteArray& payload)
@@ -126,6 +132,7 @@ public:
     virtual PayloadTypes::ViewMode viewMode() const { return PayloadTypes::ViewMode::Visible; }
 
     virtual bool trackingEnabled() const { return false; }
+    virtual bool rangefinderEnabled() const { return false; }
 
     int capturedPhotoCount() const { return _capturedPhotoCount; }
 

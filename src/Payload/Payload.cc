@@ -355,6 +355,13 @@ int Payload::stopTracking()
     return static_cast<int>(_dispatch(feature, [](PayloadBackend& backend) { return backend.stopTracking(); }));
 }
 
+int Payload::setRangefinderEnabled(bool enabled)
+{
+    return static_cast<int>(_dispatch(PayloadTypes::Feature::Rangefinder, [enabled](PayloadBackend& backend) {
+        return backend.setRangefinderEnabled(enabled);
+    }));
+}
+
 int Payload::measureRange()
 {
     return static_cast<int>(_dispatch(PayloadTypes::Feature::Rangefinder, [](PayloadBackend& backend) { return backend.measureRange(); }));
@@ -443,6 +450,14 @@ double Payload::range() const
         }
     }
     return qQNaN();
+}
+
+bool Payload::rangefinderEnabled() const
+{
+    if (PayloadBackend* const backend = _availableBackend(PayloadTypes::Feature::Rangefinder)) {
+        return backend->rangefinderEnabled();
+    }
+    return false;
 }
 
 QGeoCoordinate Payload::targetCoordinate() const

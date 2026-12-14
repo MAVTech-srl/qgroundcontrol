@@ -54,6 +54,12 @@ MT11PayloadBackend::MT11PayloadBackend(Vehicle* vehicle, NetworkPayloadDiscovery
             _sendPacket(_ratePacket(_yawRate, _pitchRate));
         }
     });
+    _rangefinderTimer.setInterval(500);
+    connect(&_rangefinderTimer, &QTimer::timeout, this, [this]() {
+        if (isAvailable() && _rangefinderEnabled) {
+            measureRange();
+        }
+    });
 }
 
 bool MT11PayloadBackend::isAvailable() const
@@ -77,6 +83,7 @@ bool MT11PayloadBackend::supports(PayloadTypes::Feature feature) const
         case PayloadTypes::Feature::ThermalPalette:
         case PayloadTypes::Feature::PointTracking:
         case PayloadTypes::Feature::RectangleTracking:
+        case PayloadTypes::Feature::Rangefinder:
             return true;
         default:
             return false;
@@ -259,8 +266,40 @@ PayloadTypes::CommandResult MT11PayloadBackend::stopTracking()
     return _sendPacket(_stopTrackingPacket()) ? PayloadTypes::CommandResult::Accepted : PayloadTypes::CommandResult::ProtocolError;
 }
 
+PayloadTypes::CommandResult MT11PayloadBackend::setRangefinderEnabled(bool enabled)
+{
+    if (!isAvailable()) {
+        return PayloadTypes::CommandResult::NotConnected;
+    }
+    if (!_sendPacket(_rangefinderEnablePacket(enabled))) {
+        return PayloadTypes::CommandResult::ProtocolError;
+    }
+    _rangefinderEnabled = enabled;
+    if (enabled) {
+        _rangefinderTimer.start();
+        measureRange();
+    } else {
+        _rangefinderTimer.stop();
+        _range = qQNaN();
+    }
+    emit stateChanged();
+    return PayloadTypes::CommandResult::Accepted;
+}
+
+PayloadTypes::CommandResult MT11PayloadBackend::measureRange()
+{
+    if (!isAvailable()) {
+        return PayloadTypes::CommandResult::NotConnected;
+    }
+    if (!_rangefinderEnabled) {
+        return PayloadTypes::CommandResult::Busy;
+    }
+    return _sendPacket(_rangefinderRequestPacket()) ? PayloadTypes::CommandResult::Accepted : PayloadTypes::CommandResult::ProtocolError;
+}
+
 void MT11PayloadBackend::handleProtocolReply(quint8 command, const QByteArray& payload)
 {
+    // AI tracking mode reply
     if (command == 0x55 && payload.size() == 2) {
         const bool enabled = static_cast<quint8>(payload[0]) != 0 && static_cast<quint8>(payload[1]) == 0;
         if (_trackingEnabled != enabled) {
@@ -272,6 +311,15 @@ void MT11PayloadBackend::handleProtocolReply(quint8 command, const QByteArray& p
         }
         return;
     }
+    // Rangefinder measurement
+    if (command == 0x15 && payload.size() == 2) {
+        const quint16 decimeters =
+            static_cast<quint16>(static_cast<quint8>(payload[0]) | (static_cast<quint8>(payload[1]) << 8));
+        _range = static_cast<double>(decimeters) / 10.0;
+        emit stateChanged();
+        return;
+    }
+    // AI tracking target reply
     if (command == 0x56 && payload.size() == 1 && static_cast<quint8>(payload[0]) != 1) {
         qCWarning(Mt11PayloadLog) << "AI tracking target rejected by MT11, status:" << static_cast<quint8>(payload[0]);
     }
@@ -315,6 +363,9 @@ void MT11PayloadBackend::_setAvailable(bool available)
         _recordingStatusTimer.stop();
         resetCaptureState();
         _trackingEnabled = false;
+        _rangefinderEnabled = false;
+        _range = qQNaN();
+        _rangefinderTimer.stop();
         _rateTimer.stop();
         _pitchRate = 0.0;
         _yawRate = 0.0;
@@ -438,5 +489,18 @@ QByteArray MT11PayloadBackend::_stopTrackingPacket()
     QByteArray packet = QByteArray::fromHex("55 66 01 09 00 00 00 56 00");
     packet.append(8, '\0');
     SiyiProtocol::appendCrc(packet);
+    return packet;
+}
+
+QByteArray MT11PayloadBackend::_rangefinderEnablePacket(bool enabled)
+{
+    static const QByteArray enabledPacket = QByteArray::fromHex("55 66 01 01 00 00 00 32 01 8F F8");
+    static const QByteArray disabledPacket = QByteArray::fromHex("55 66 01 01 00 00 00 32 00 AE E8");
+    return enabled ? enabledPacket : disabledPacket;
+}
+
+const QByteArray& MT11PayloadBackend::_rangefinderRequestPacket()
+{
+    static const QByteArray packet = QByteArray::fromHex("55 66 01 00 00 00 00 15 D1 96");
     return packet;
 }

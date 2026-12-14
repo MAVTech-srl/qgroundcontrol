@@ -172,6 +172,40 @@ Rectangle {
                     font.pointSize: ScreenTools.smallFontPointSize
                 }
             }
+
+            ColumnLayout {
+                Layout.alignment: Qt.AlignHCenter
+                spacing: 0
+                visible: _payload && _payload.supportsRangefinder
+
+                Rectangle {
+                    Layout.alignment: Qt.AlignHCenter
+                    color: _payload.rangefinderEnabled ? qgcPal.colorRed : qgcPal.windowShadeLight
+                    Layout.preferredWidth: ScreenTools.defaultFontPixelWidth * 6
+                    Layout.preferredHeight: Layout.preferredWidth
+                    border.color: qgcPal.buttonText
+                    border.width: 3
+
+                    QGCLabel {
+                        anchors.centerIn: parent
+                        text: qsTr("LRF")
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        onClicked: _payload.setRangefinderEnabled(!_payload.rangefinderEnabled)
+                    }
+                }
+
+                QGCLabel {
+                    Layout.alignment: Qt.AlignHCenter
+                    text: _payload.rangefinderEnabled
+                          ? Number.isFinite(_payload.range) 
+                            ? _payload.range.toFixed(1) + " m" : qsTr("-- m") 
+                          : qsTr("Rangefinder")
+                    font.pointSize: ScreenTools.smallFontPointSize
+                }
+            }
         }
 
         ColumnLayout {

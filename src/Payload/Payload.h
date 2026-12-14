@@ -38,6 +38,7 @@ class Payload : public QObject
     Q_PROPERTY(bool supportsRectangleTracking READ supportsRectangleTracking NOTIFY capabilitiesChanged)
     Q_PROPERTY(bool trackingEnabled READ trackingEnabled NOTIFY stateChanged)
     Q_PROPERTY(bool supportsRangefinder READ supportsRangefinder NOTIFY capabilitiesChanged)
+    Q_PROPERTY(bool rangefinderEnabled READ rangefinderEnabled NOTIFY stateChanged)
     Q_PROPERTY(double pitch READ pitch NOTIFY stateChanged)
     Q_PROPERTY(double bodyYaw READ bodyYaw NOTIFY stateChanged)
     Q_PROPERTY(double absoluteYaw READ absoluteYaw NOTIFY stateChanged)
@@ -79,6 +80,7 @@ public:
     bool supportsRectangleTracking() const;
     bool trackingEnabled() const;
     bool supportsRangefinder() const;
+    bool rangefinderEnabled() const;
     double pitch() const;
     double bodyYaw() const;
     double absoluteYaw() const;
@@ -106,6 +108,7 @@ public:
     Q_INVOKABLE int trackPoint(const QPointF& point);
     Q_INVOKABLE int trackRectangle(const QRectF& rectangle);
     Q_INVOKABLE int stopTracking();
+    Q_INVOKABLE int setRangefinderEnabled(bool enabled);
     Q_INVOKABLE int measureRange();
 
 signals:

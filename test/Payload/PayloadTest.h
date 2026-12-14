@@ -15,6 +15,7 @@ private slots:
     void _mt11ZoomPackets();
     void _mt11ThermalPalettePackets();
     void _mt11TrackingPackets();
+    void _mt11RangefinderPackets();
     void _networkCaptureFailures_data();
     void _networkCaptureFailures();
     void _routingFallback();

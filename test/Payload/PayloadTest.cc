@@ -125,6 +125,19 @@ void PayloadTest::_mt11TrackingPackets()
     QVERIFY(!backend.trackingEnabled());
 }
 
+void PayloadTest::_mt11RangefinderPackets()
+{
+    QCOMPARE(MT11PayloadBackend::_rangefinderEnablePacket(true).toHex(' '), QByteArray("55 66 01 01 00 00 00 32 01 8f f8"));
+    QCOMPARE(MT11PayloadBackend::_rangefinderEnablePacket(false).toHex(' '), QByteArray("55 66 01 01 00 00 00 32 00 ae e8"));
+    QCOMPARE(MT11PayloadBackend::_rangefinderRequestPacket().toHex(' '), QByteArray("55 66 01 00 00 00 00 15 d1 96"));
+
+    MT11PayloadBackend backend(nullptr, nullptr);
+    QVERIFY(!backend.rangefinderEnabled());
+    QVERIFY(std::isnan(backend.range()));
+    backend.handleProtocolReply(0x15, QByteArray::fromHex("26 00"));
+    QCOMPARE(backend.range(), 3.8);
+}
+
 void PayloadTest::_networkCaptureFailures_data()
 {
     QTest::addColumn<bool>("isSiyiA8");
@@ -203,6 +216,11 @@ void PayloadTest::_networkCaptureFailures()
     QVERIFY(payload.networkRecordingStartedAt() > 0);
     sendReply(QByteArray::fromHex("55 66 02 08 00 08 00 0A 00 00 00 00 01 01 00 00 A8 17"));
     QCOMPARE(payload.networkRecordingStartedAt(), 0);
+
+    if (!isSiyiA8) {
+        sendReply(QByteArray::fromHex("55 66 02 02 00 07 00 15 26 00 13 0A"));
+        QCOMPARE(payload.range(), 3.8);
+    }
 }
 
 void PayloadTest::_routingFallback()

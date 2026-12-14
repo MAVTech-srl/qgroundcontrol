@@ -42,6 +42,8 @@ public:
     PayloadTypes::CommandResult trackPoint(const QPointF& point) override;
     PayloadTypes::CommandResult trackRectangle(const QRectF& rectangle) override;
     PayloadTypes::CommandResult stopTracking() override;
+    PayloadTypes::CommandResult setRangefinderEnabled(bool enabled) override;
+    PayloadTypes::CommandResult measureRange() override;
     void handleProtocolReply(quint8 command, const QByteArray& payload) override;
 
     double absolutePitch() const override { return _pitchDeg; }
@@ -54,6 +56,8 @@ public:
     double zoomLevel() const override { return _zoomLevel; }
     PayloadTypes::ViewMode viewMode() const override { return _viewMode; }
     bool trackingEnabled() const override { return _trackingEnabled; }
+    bool rangefinderEnabled() const override { return _rangefinderEnabled; }
+    double range() const override { return _range; }
 
 private:
     void _identified(const QByteArray& hardwareIdPayload);
@@ -68,11 +72,14 @@ private:
     static QByteArray _trackingPointPacket(const QPointF& point, const QSize& videoSize);
     static QByteArray _trackingRectanglePacket(const QRectF& rectangle, const QSize& videoSize);
     static QByteArray _stopTrackingPacket();
+    static QByteArray _rangefinderEnablePacket(bool enabled);
+    static const QByteArray& _rangefinderRequestPacket();
 
     Vehicle* _vehicle = nullptr;
     QTimer _zoomTimer;
     QTimer _rateTimer;
     QTimer _recordingStatusTimer;
+    QTimer _rangefinderTimer;
     QUdpSocket _socket;
     QString _host;
     bool _available = false;
@@ -85,6 +92,8 @@ private:
     double _pendingZoomLevel = 1.0;
     PayloadTypes::ViewMode _viewMode = PayloadTypes::ViewMode::Visible;
     bool _trackingEnabled = false;
+    bool _rangefinderEnabled = false;
+    double _range = qQNaN();
 
     static constexpr quint16 _commandPort = 37260;
 };
