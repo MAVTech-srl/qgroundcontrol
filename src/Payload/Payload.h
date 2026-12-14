@@ -49,6 +49,10 @@ class Payload : public QObject
     Q_PROPERTY(double range READ range NOTIFY stateChanged)
     Q_PROPERTY(int viewMode READ viewMode NOTIFY stateChanged)
     Q_PROPERTY(QGeoCoordinate targetCoordinate READ targetCoordinate NOTIFY stateChanged)
+    Q_PROPERTY(QString targetCoordinateString READ targetCoordinateString NOTIFY stateChanged)
+    Q_PROPERTY(double targetTrueHeading READ targetTrueHeading NOTIFY stateChanged)
+    Q_PROPERTY(double targetDistanceFromGcs READ targetDistanceFromGcs NOTIFY stateChanged)
+    Q_PROPERTY(double targetAltitudeDeltaFromGcs READ targetAltitudeDeltaFromGcs NOTIFY stateChanged)
 
 public:
     explicit Payload(QObject* parent = nullptr);
@@ -91,6 +95,10 @@ public:
     double range() const;
     int viewMode() const;
     QGeoCoordinate targetCoordinate() const;
+    QString targetCoordinateString() const;
+    double targetTrueHeading() const;
+    double targetDistanceFromGcs() const;
+    double targetAltitudeDeltaFromGcs() const;
 
     Q_INVOKABLE int center();
     Q_INVOKABLE int setYawLock(bool lock);

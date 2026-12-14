@@ -130,12 +130,26 @@ void PayloadTest::_mt11RangefinderPackets()
     QCOMPARE(MT11PayloadBackend::_rangefinderEnablePacket(true).toHex(' '), QByteArray("55 66 01 01 00 00 00 32 01 8f f8"));
     QCOMPARE(MT11PayloadBackend::_rangefinderEnablePacket(false).toHex(' '), QByteArray("55 66 01 01 00 00 00 32 00 ae e8"));
     QCOMPARE(MT11PayloadBackend::_rangefinderRequestPacket().toHex(' '), QByteArray("55 66 01 00 00 00 00 15 d1 96"));
+    QCOMPARE(MT11PayloadBackend::_attitudeRequestPacket().toHex(' '), QByteArray("55 66 01 00 00 00 00 0d e8 05"));
 
     MT11PayloadBackend backend(nullptr, nullptr);
     QVERIFY(!backend.rangefinderEnabled());
     QVERIFY(std::isnan(backend.range()));
     backend.handleProtocolReply(0x15, QByteArray::fromHex("26 00"));
     QCOMPARE(backend.range(), 3.8);
+    backend.handleProtocolReply(0x0D, QByteArray::fromHex("2C 01 38 FF 00 00 00 00 00 00 00 00"));
+    QCOMPARE(backend.absolutePitch(), -20.0);
+    QCOMPARE(backend.bodyYaw(), -30.0);
+}
+
+void PayloadTest::_mt11TargetSolution()
+{
+    const QGeoCoordinate target =
+        MT11PayloadBackend::_targetCoordinateFor(QGeoCoordinate(0.0, 0.0, 100.0), 100.0, -30.0, 90.0);
+    QVERIFY(target.isValid());
+    QCOMPARE(target.altitude(), 50.0);
+    QVERIFY(qAbs(QGeoCoordinate(0.0, 0.0).distanceTo(target) - 100.0 * std::sqrt(3.0) / 2.0) < 1.0);
+    QVERIFY(!MT11PayloadBackend::_targetCoordinateFor(QGeoCoordinate(), 100.0, -30.0, 90.0).isValid());
 }
 
 void PayloadTest::_networkCaptureFailures_data()

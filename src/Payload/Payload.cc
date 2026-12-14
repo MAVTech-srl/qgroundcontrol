@@ -5,6 +5,8 @@
 #include <utility>
 
 #include "QGCLoggingCategory.h"
+#include "PositionManager.h"
+#include "QGCGeo.h"
 
 QGC_LOGGING_CATEGORY(PayloadLog, "Payload.Payload")
 
@@ -471,4 +473,42 @@ QGeoCoordinate Payload::targetCoordinate() const
         }
     }
     return {};
+}
+
+QString Payload::targetCoordinateString() const
+{
+    const QGeoCoordinate coordinate = targetCoordinate();
+    if (!coordinate.isValid() || coordinate.type() != QGeoCoordinate::Coordinate3D) {
+        return {};
+    }
+    const QString mgrs = QGCGeo::convertGeoToMGRS(coordinate);
+    if (mgrs.isEmpty() || !std::isfinite(coordinate.altitude())) {
+        return {};
+    }
+    return tr("%1  %2 m AMSL").arg(mgrs, QString::number(coordinate.altitude(), 'f', 1));
+}
+
+double Payload::targetTrueHeading() const
+{
+    const QGeoCoordinate target = targetCoordinate();
+    const QGeoCoordinate gcs = QGCPositionManager::instance()->gcsPosition();
+    return target.isValid() && gcs.isValid() ? gcs.azimuthTo(target) : qQNaN();
+}
+
+double Payload::targetDistanceFromGcs() const
+{
+    const QGeoCoordinate target = targetCoordinate();
+    const QGeoCoordinate gcs = QGCPositionManager::instance()->gcsPosition();
+    return target.isValid() && gcs.isValid() ? QGCGeo::geodesicDistance(gcs, target) : qQNaN();
+}
+
+double Payload::targetAltitudeDeltaFromGcs() const
+{
+    const QGeoCoordinate target = targetCoordinate();
+    const QGeoCoordinate gcs = QGCPositionManager::instance()->gcsPosition();
+    if (!target.isValid() || !gcs.isValid() || gcs.type() != QGeoCoordinate::Coordinate3D ||
+        !std::isfinite(target.altitude()) || !std::isfinite(gcs.altitude())) {
+        return qQNaN();
+    }
+    return target.altitude() - gcs.altitude();
 }

@@ -58,6 +58,7 @@ public:
     bool trackingEnabled() const override { return _trackingEnabled; }
     bool rangefinderEnabled() const override { return _rangefinderEnabled; }
     double range() const override { return _range; }
+    QGeoCoordinate targetCoordinate() const override { return _targetCoordinate; }
 
 private:
     void _identified(const QByteArray& hardwareIdPayload);
@@ -74,12 +75,16 @@ private:
     static QByteArray _stopTrackingPacket();
     static QByteArray _rangefinderEnablePacket(bool enabled);
     static const QByteArray& _rangefinderRequestPacket();
+    static const QByteArray& _attitudeRequestPacket();
+    static QGeoCoordinate _targetCoordinateFor(const QGeoCoordinate& vehiclePosition, double range, double pitch, double azimuth);
+    void _updateTargetSolution();
 
     Vehicle* _vehicle = nullptr;
     QTimer _zoomTimer;
     QTimer _rateTimer;
     QTimer _recordingStatusTimer;
     QTimer _rangefinderTimer;
+    QTimer _targetSolutionTimer;
     QUdpSocket _socket;
     QString _host;
     bool _available = false;
@@ -94,6 +99,7 @@ private:
     bool _trackingEnabled = false;
     bool _rangefinderEnabled = false;
     double _range = qQNaN();
+    QGeoCoordinate _targetCoordinate;
 
     static constexpr quint16 _commandPort = 37260;
 };

@@ -1,6 +1,7 @@
 #include "MT11PayloadBackend.h"
 
 #include <QtNetwork/QHostAddress>
+#include <QtCore/QtMath>
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -58,6 +59,12 @@ MT11PayloadBackend::MT11PayloadBackend(Vehicle* vehicle, NetworkPayloadDiscovery
     connect(&_rangefinderTimer, &QTimer::timeout, this, [this]() {
         if (isAvailable() && _rangefinderEnabled) {
             measureRange();
+        }
+    });
+    _targetSolutionTimer.setInterval(1000);
+    connect(&_targetSolutionTimer, &QTimer::timeout, this, [this]() {
+        if (isAvailable() && _rangefinderEnabled) {
+            _sendPacket(_attitudeRequestPacket());
         }
     });
 }
@@ -277,10 +284,14 @@ PayloadTypes::CommandResult MT11PayloadBackend::setRangefinderEnabled(bool enabl
     _rangefinderEnabled = enabled;
     if (enabled) {
         _rangefinderTimer.start();
+        _targetSolutionTimer.start();
         measureRange();
+        _sendPacket(_attitudeRequestPacket());
     } else {
         _rangefinderTimer.stop();
+        _targetSolutionTimer.stop();
         _range = qQNaN();
+        _targetCoordinate = {};
     }
     emit stateChanged();
     return PayloadTypes::CommandResult::Accepted;
@@ -308,6 +319,20 @@ void MT11PayloadBackend::handleProtocolReply(quint8 command, const QByteArray& p
         }
         if (static_cast<quint8>(payload[1]) != 0) {
             qCWarning(Mt11PayloadLog) << "AI tracking mode rejected by MT11, status:" << static_cast<quint8>(payload[1]);
+        }
+        return;
+    }
+    // Request Gimbal Attitude Data
+    if (command == 0x0D && payload.size() >= 4) {
+        const auto readInt16 = [&payload](qsizetype offset) {
+            return static_cast<qint16>(static_cast<quint16>(
+                static_cast<quint8>(payload[offset]) | (static_cast<quint8>(payload[offset + 1]) << 8)));
+        };
+        _yawDeg = -static_cast<double>(readInt16(0)) / 10.0;
+        _pitchDeg = static_cast<double>(readInt16(2)) / 10.0;
+        emit stateChanged();
+        if (_rangefinderEnabled) {
+            _updateTargetSolution();
         }
         return;
     }
@@ -366,6 +391,8 @@ void MT11PayloadBackend::_setAvailable(bool available)
         _rangefinderEnabled = false;
         _range = qQNaN();
         _rangefinderTimer.stop();
+        _targetCoordinate = {};
+        _targetSolutionTimer.stop();
         _rateTimer.stop();
         _pitchRate = 0.0;
         _yawRate = 0.0;
@@ -503,4 +530,41 @@ const QByteArray& MT11PayloadBackend::_rangefinderRequestPacket()
 {
     static const QByteArray packet = QByteArray::fromHex("55 66 01 00 00 00 00 15 D1 96");
     return packet;
+}
+
+const QByteArray& MT11PayloadBackend::_attitudeRequestPacket()
+{
+    static const QByteArray packet = QByteArray::fromHex("55 66 01 00 00 00 00 0D E8 05");
+    return packet;
+}
+
+QGeoCoordinate MT11PayloadBackend::_targetCoordinateFor(const QGeoCoordinate& vehiclePosition, double range, double pitch, double azimuth)
+{
+    if (!vehiclePosition.isValid() || vehiclePosition.type() != QGeoCoordinate::Coordinate3D ||
+        !std::isfinite(vehiclePosition.altitude()) || !std::isfinite(range) || !std::isfinite(pitch) ||
+        !std::isfinite(azimuth) || range < 0.0) {
+        return {};
+    }
+
+    const double pitchRadians = qDegreesToRadians(pitch);
+    const double horizontalDistance = std::max(0.0, range * std::cos(pitchRadians));
+    const double verticalOffset = range * std::sin(pitchRadians);
+    QGeoCoordinate target = vehiclePosition.atDistanceAndAzimuth(horizontalDistance, azimuth);
+    target.setAltitude(vehiclePosition.altitude() + verticalOffset);
+    return target;
+}
+
+void MT11PayloadBackend::_updateTargetSolution()
+{
+    if (!isAvailable() || !_rangefinderEnabled || !_vehicle) {
+        return;
+    }
+    QGeoCoordinate vehiclePosition = _vehicle->coordinate();
+    const double vehicleAltitude = _vehicle->altitudeAMSL()->rawValue().toDouble();
+    vehiclePosition.setAltitude(vehicleAltitude);
+    const QGeoCoordinate target = _targetCoordinateFor(vehiclePosition, _range, absolutePitch(), absoluteYaw());
+    if (target != _targetCoordinate) {
+        _targetCoordinate = target;
+        emit stateChanged();
+    }
 }
