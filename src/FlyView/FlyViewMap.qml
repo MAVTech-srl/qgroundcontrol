@@ -27,6 +27,7 @@ FlightMap {
     property var    toolInsets                          // Insets for the center viewport area
 
     property var    _activeVehicle:             QGroundControl.multiVehicleManager.activeVehicle
+    property var    _activePayload:             _activeVehicle ? _activeVehicle.payloadManager.activePayload : null
     property var    _planMasterController:      planMasterController
     property var    _geoFenceController:        planMasterController.geoFenceController
     property var    _rallyPointController:      planMasterController.rallyPointController
@@ -353,6 +354,76 @@ FlightMap {
         delegate: CameraTriggerIndicator {
             coordinate:     object.coordinate
             z:              QGroundControl.zOrderTopMost
+        }
+    }
+
+    MapQuickItem {
+        id:                 lrfTargetIndicator
+        coordinate:         _activePayload && _activePayload.targetCoordinate.isValid
+                            ? _activePayload.targetCoordinate
+                            : QtPositioning.coordinate()
+        anchorPoint.x:      sourceItem.width / 2
+        anchorPoint.y:      sourceItem.height / 2
+        z:                  QGroundControl.zOrderTopMost
+        visible:            !!(_activePayload &&
+                                _activePayload.supportsRangefinder &&
+                                _activePayload.rangefinderEnabled &&
+                                _activePayload.targetCoordinate.isValid)
+
+        sourceItem: Item {
+            width: ScreenTools.defaultFontPixelHeight * 2
+            height: width
+
+            Rectangle {
+                anchors.centerIn: parent
+                width: parent.width * 0.6
+                height: width
+                radius: width / 2
+                color: "transparent"
+                border.color: "red"
+                border.width: 3
+            }
+
+            Rectangle {
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.top: parent.top
+                width: 3
+                height: parent.height * 0.2
+                color: "red"
+            }
+
+            Rectangle {
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.bottom: parent.bottom
+                width: 3
+                height: parent.height * 0.2
+                color: "red"
+            }
+
+            Rectangle {
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.left: parent.left
+                width: parent.width * 0.2
+                height: 3
+                color: "red"
+            }
+
+            Rectangle {
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.right: parent.right
+                width: parent.width * 0.2
+                height: 3
+                color: "red"
+            }
+
+            QGCLabel {
+                anchors.top: parent.bottom
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: qsTr("LRF")
+                color: "red"
+                font.bold: true
+                font.pointSize: ScreenTools.smallFontPointSize
+            }
         }
     }
 
