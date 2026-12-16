@@ -10,8 +10,8 @@ import QGroundControl.FactControls
 
 Rectangle {
     id: photoVideoControl
-    width: mainLayout.width + (_smallMargins * 2)
-    height: mainLayout.height + (_smallMargins * 2)
+    width: Math.max(mainLayout.width, targetSolutionRect.visible ? targetSolutionRect.width : 0) + (_smallMargins * 2)
+    height: mainLayout.height + targetSolutionRect.height + (targetSolutionRect.visible ? _smallMargins * 3 : _smallMargins * 2)
     color: Qt.rgba(qgcPal.window.r, qgcPal.window.g, qgcPal.window.b, 0.5)
     radius: _margins
     visible: _camera.capturesVideo || _camera.capturesPhotos || _camera.hasTracking || _camera.hasVideoStream
@@ -19,14 +19,24 @@ Rectangle {
     property real _margins: ScreenTools.defaultFontPixelHeight / 2
     property real _smallMargins: ScreenTools.defaultFontPixelWidth / 2
     property var _activeVehicle: globals.activeVehicle
+    property var _payload: _activeVehicle.payloadManager.activePayload
     property var _cameraManager: _activeVehicle.cameraManager
     property var _camera: _cameraManager.currentCameraInstance
     property bool _cameraInPhotoMode: _camera.cameraMode === MavlinkCameraControlInterface.CAM_MODE_PHOTO || _camera.cameraMode === MavlinkCameraControlInterface.CAM_MODE_SURVEY
     property bool _cameraInVideoMode: !_cameraInPhotoMode
-    property bool _videoCaptureIdle: _camera.captureVideoState === MavlinkCameraControlInterface.CaptureVideoStateIdle
+    property bool _videoCaptureIdle: (_payload && _payload.networkRecordingStartedAt >= 0) ? _payload.networkRecordingStartedAt === 0 : _camera.captureVideoState === MavlinkCameraControlInterface.CaptureVideoStateIdle
     property bool _photoCaptureIdle: _camera.capturePhotosState === MavlinkCameraControlInterface.CapturePhotosStateIdle
 
     QGCPalette { id: qgcPal; colorGroupEnabled: enabled }
+
+    Timer {
+        id: networkRecordClock
+        interval: 1000
+        repeat: true
+        running: !!(_payload && _payload.networkRecordingStartedAt > 0)
+        property real now: Date.now()
+        onTriggered: now = Date.now()
+    }
 
     DeadMouseArea { anchors.fill: parent }
 
@@ -40,7 +50,7 @@ Rectangle {
         ColumnLayout {
             Layout.fillHeight: true
             spacing: 0
-            visible: _camera.hasZoom
+            visible: _camera.hasZoom || (_payload && _payload.supportsZoom)
 
             QGCLabel {
                 Layout.alignment: Qt.AlignHCenter
@@ -57,7 +67,144 @@ Rectangle {
                 from: 0
                 value: _camera.zoomLevel
                 live: true
-                onMoved: _camera.zoomLevel = value
+                onMoved: {
+                    if (_payload && _payload.supportsZoom) {
+                        _payload.setZoomLevel(value)
+                    } else {
+                        _camera.zoomLevel = value
+                    }
+                }
+            }
+        }
+
+        ColumnLayout {
+            Layout.alignment: Qt.AlignHCenter
+            Layout.fillHeight: false
+            spacing: _margins
+
+            ColumnLayout {
+                id: trackingControls
+                Layout.alignment: Qt.AlignHCenter
+                spacing: 0
+                visible: _camera.hasTracking || (_payload && _payload.supportsTracking)
+
+                Rectangle {
+                    Layout.alignment: Qt.AlignHCenter
+                    color: ((_payload && _payload.supportsTracking) ? _payload.trackingEnabled : _camera.trackingEnabled)
+                            ? qgcPal.colorRed : qgcPal.windowShadeLight
+                    Layout.preferredWidth: ScreenTools.defaultFontPixelWidth * 6
+                    Layout.preferredHeight: Layout.preferredWidth
+                    border.color: qgcPal.buttonText
+                    border.width: 3
+
+                    QGCColoredImage {
+                        height: parent.height * 0.5
+                        width: height
+                        anchors.centerIn: parent
+                        source: "/qmlimages/TrackingIcon.svg"
+                        fillMode: Image.PreserveAspectFit
+                        sourceSize.height: height
+                        color: qgcPal.text
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        onClicked: {
+                            if (_payload && _payload.supportsTracking) {
+                                const enabled = !_payload.trackingEnabled
+                                _payload.setTrackingEnabled(enabled)
+                                if (!enabled) {
+                                    _payload.stopTracking()
+                                }
+                            } else {
+                                _camera.trackingEnabled = !_camera.trackingEnabled;
+                                if (!_camera.trackingEnabled) {
+                                    _camera.stopTracking()
+                                }
+                            }
+                        }
+                    }
+                }
+
+                QGCLabel {
+                    Layout.alignment: Qt.AlignHCenter
+                    text: qsTr("Camera Tracking")
+                    font.pointSize: ScreenTools.smallFontPointSize
+                }
+            }
+
+            ColumnLayout {
+                Layout.alignment: Qt.AlignHCenter
+                spacing: 0
+                visible: _payload && _payload.supportsViewCycling
+
+                Rectangle {
+                    Layout.alignment: Qt.AlignHCenter
+                    color: qgcPal.windowShadeLight
+                    Layout.preferredWidth: ScreenTools.defaultFontPixelWidth * 6
+                    Layout.preferredHeight: Layout.preferredWidth
+                    border.color: qgcPal.buttonText
+                    border.width: 3
+
+                    QGCLabel {
+                        anchors.centerIn: parent
+                        text: {
+                            switch (_payload ? _payload.viewMode : 0) {
+                            case 1:
+                                return qsTr("TIR")
+                            case 2:
+                                return qsTr("V/T")
+                            default:
+                                return qsTr("VIS")
+                            }
+                        }
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        onClicked: _payload.cycleViewMode()
+                    }
+                }
+
+                QGCLabel {
+                    Layout.alignment: Qt.AlignHCenter
+                    text: qsTr("View Mode")
+                    font.pointSize: ScreenTools.smallFontPointSize
+                }
+            }
+
+            ColumnLayout {
+                Layout.alignment: Qt.AlignHCenter
+                spacing: 0
+                visible: _payload && _payload.supportsRangefinder
+
+                Rectangle {
+                    Layout.alignment: Qt.AlignHCenter
+                    color: _payload.rangefinderEnabled ? qgcPal.colorRed : qgcPal.windowShadeLight
+                    Layout.preferredWidth: ScreenTools.defaultFontPixelWidth * 6
+                    Layout.preferredHeight: Layout.preferredWidth
+                    border.color: qgcPal.buttonText
+                    border.width: 3
+
+                    QGCLabel {
+                        anchors.centerIn: parent
+                        text: qsTr("LRF")
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        onClicked: _payload.setRangefinderEnabled(!_payload.rangefinderEnabled)
+                    }
+                }
+
+                QGCLabel {
+                    Layout.alignment: Qt.AlignHCenter
+                    text: _payload.rangefinderEnabled
+                          ? Number.isFinite(_payload.range) 
+                            ? _payload.range.toFixed(1) + " m" : qsTr("-- m") 
+                          : qsTr("Rangefinder")
+                    font.pointSize: ScreenTools.smallFontPointSize
+                }
             }
         }
 
@@ -151,8 +298,11 @@ Rectangle {
                     radius: width * 0.5
                     border.width: 1
                     border.color: videoCaptureButtonPalette.buttonBorder
-                    visible: (_camera.hasModes && _cameraInVideoMode) || (!_camera.hasModes && _camera.capturesVideo)
-                    enabled: _camera.captureVideoState !== MavlinkCameraControlInterface.CaptureVideoStateDisabled
+                    visible: (_payload && _payload.supportsVideoRecording) ||
+                             (_camera.hasModes && _cameraInVideoMode) ||
+                             (!_camera.hasModes && _camera.capturesVideo)
+                    enabled: (_payload && _payload.supportsVideoRecording) ||
+                             _camera.captureVideoState !== MavlinkCameraControlInterface.CaptureVideoStateDisabled
 
                     QGCPalette { id: videoCaptureButtonPalette; colorGroupEnabled: videoCaptureButton.enabled }
 
@@ -175,12 +325,12 @@ Rectangle {
                         border.width: 1
                         border.color: videoCaptureButtonPalette.buttonBorder
 
-                        property bool _isCapturing: _camera.captureVideoState === MavlinkCameraControlInterface.CaptureVideoStateCapturing
+                        property bool _isCapturing: (_payload && _payload.networkRecordingStartedAt >= 0) ? _payload.networkRecordingStartedAt > 0 : _camera.captureVideoState === MavlinkCameraControlInterface.CaptureVideoStateCapturing
                     }
 
                     MouseArea {
                         anchors.fill: parent
-                        onClicked: _camera.toggleVideoRecording()
+                        onClicked: (_payload && _payload.supportsVideoRecording) ? _payload.toggleVideoRecording() : _camera.toggleVideoRecording()
                     }
                 }
 
@@ -206,7 +356,13 @@ Rectangle {
                         anchors.leftMargin: _smallMargins
                         anchors.left: parent.left
                         anchors.top: parent.top
-                        text: _videoCaptureIdle ? "00:00:00" : _camera.recordTimeStr
+                        text: {
+                            if (_payload && _payload.networkRecordingStartedAt > 0) {
+                                const elapsed = Math.max(0, networkRecordClock.now - _payload.networkRecordingStartedAt)
+                                return new Date(elapsed).toISOString().slice(11, 19)
+                            }
+                            return _videoCaptureIdle ? "00:00:00" : _camera.recordTimeStr
+                        }
                     }
                 }
 
@@ -228,8 +384,11 @@ Rectangle {
                     radius: width * 0.5
                     border.width: 1
                     border.color: photoCaptureButtonPalette.buttonBorder
-                    visible: (_camera.hasModes && _cameraInPhotoMode) || (!_camera.hasModes && (_camera.hasVideoStream || _camera.capturesPhotos))
-                    enabled: _camera.capturePhotosState !== MavlinkCameraControlInterface.CapturePhotosStateDisabled
+                    visible: (_payload && _payload.supportsPhoto) ||
+                             (_camera.hasModes && _cameraInPhotoMode) ||
+                             (!_camera.hasModes && (_camera.hasVideoStream || _camera.capturesPhotos))
+                    enabled: (_payload && _payload.supportsPhoto) ||
+                             _camera.capturePhotosState !== MavlinkCameraControlInterface.CapturePhotosStateDisabled
 
                     QGCPalette { id: photoCaptureButtonPalette; colorGroupEnabled: photoCaptureButton.enabled }
 
@@ -259,7 +418,9 @@ Rectangle {
                     MouseArea {
                         anchors.fill: parent
                         onClicked: {
-                            if (_camera.capturePhotosState === MavlinkCameraControlInterface.CapturePhotosStateCapturingMultiplePhotos) {
+                            if (_payload && _payload.supportsPhoto) {
+                                _payload.takePhoto()
+                            } else if (_camera.capturePhotosState === MavlinkCameraControlInterface.CapturePhotosStateCapturingMultiplePhotos) {
                                 _camera.stopTakePhoto()
                             } else if (_camera.capturePhotosState === MavlinkCameraControlInterface.CapturePhotosStateIdle) {
                                 _camera.takePhoto()
@@ -290,7 +451,12 @@ Rectangle {
                         anchors.leftMargin: _smallMargins
                         anchors.left: parent.left
                         anchors.top: parent.top
-                        text: _activeVehicle ? ('00000' + _activeVehicle.cameraTriggerPoints.count).slice(-5) : "00000"
+                        text: {
+                            if (_payload && _payload.networkPhotoCount >= 0) {
+                                return ('00000' + _payload.networkPhotoCount).slice(-5)
+                            }
+                            return _activeVehicle ? ('00000' + _activeVehicle.cameraTriggerPoints.count).slice(-5) : "00000"
+                        }
                     }
                 }
             }
@@ -318,48 +484,6 @@ Rectangle {
                 }
             }
 
-            ColumnLayout {
-                id: trackingControls
-                Layout.alignment: Qt.AlignHCenter
-                spacing: 0
-                visible: _camera.hasTracking
-
-                Rectangle {
-                    Layout.alignment: Qt.AlignHCenter
-                    color: _camera.trackingEnabled ? qgcPal.colorRed : qgcPal.windowShadeLight
-                    Layout.preferredWidth: ScreenTools.defaultFontPixelWidth * 6
-                    Layout.preferredHeight: Layout.preferredWidth
-                    border.color: qgcPal.buttonText
-                    border.width: 3
-
-                    QGCColoredImage {
-                        height: parent.height * 0.5
-                        width: height
-                        anchors.centerIn: parent
-                        source: "/qmlimages/TrackingIcon.svg"
-                        fillMode: Image.PreserveAspectFit
-                        sourceSize.height: height
-                        color: qgcPal.text
-
-                        MouseArea {
-                            anchors.fill: parent
-                            onClicked: {
-                                _camera.trackingEnabled = !_camera.trackingEnabled;
-                                if (!_camera.trackingEnabled) {
-                                    _camera.stopTracking()
-                                }
-                            }
-                        }
-                    }
-                }
-
-                QGCLabel {
-                    Layout.alignment: Qt.AlignHCenter
-                    text: qsTr("Camera Tracking")
-                    font.pointSize: ScreenTools.smallFontPointSize
-                }
-            }
-
             QGCColoredImage {
                 Layout.alignment: Qt.AlignHCenter
                 source: "/res/gear-black.svg"
@@ -376,282 +500,337 @@ Rectangle {
                 }
             }
         }
+    }
 
-        QGCPopupDialogFactory {
-            id: settingsDialogFactory
+    Rectangle {
+        id: targetSolutionRect
+        anchors.top: mainLayout.bottom
+        anchors.topMargin: _smallMargins
+        anchors.left: mainLayout.left
+        width: Math.max(mainLayout.width, targetSolutionColumn.implicitWidth + (_smallMargins * 2))
+        height: visible ? targetSolutionColumn.implicitHeight + (_smallMargins * 2) : 0
+        color: Qt.rgba(qgcPal.windowShade.r, qgcPal.windowShade.g, qgcPal.windowShade.b, 0.8)
+        radius: _smallMargins
+        visible: _payload && _payload.supportsRangefinder && _payload.rangefinderEnabled
 
-            dialogComponent: settingsDialogComponent
+        ColumnLayout {
+            id: targetSolutionColumn
+            anchors.left: parent.left
+            anchors.leftMargin: _smallMargins
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 0
+
+            QGCLabel {
+                Layout.alignment: Qt.AlignLeft
+                text: qsTr("Target:\t") + (_payload && _payload.targetCoordinateString || qsTr("waiting for solution"))
+                font.pointSize: ScreenTools.smallFontPointSize
+                horizontalAlignment: Text.AlignLeft
+            }
+
+            QGCLabel {
+                Layout.alignment: Qt.AlignLeft
+                text: {
+                    if (!_payload ||
+                        !Number.isFinite(_payload.targetTrueHeading) ||
+                        !Number.isFinite(_payload.targetDistanceFromGcs) ||
+                        !Number.isFinite(_payload.targetAltitudeDeltaFromGcs)) {
+                        return qsTr("Operator:\twaiting for solution")
+                    }
+                    const heading = ("000" + Math.round(_payload.targetTrueHeading)).slice(-3)
+                    const altitudeDelta = _payload.targetAltitudeDeltaFromGcs >= 0 ? "+" + _payload.targetAltitudeDeltaFromGcs.toFixed(1) : _payload.targetAltitudeDeltaFromGcs.toFixed(1)
+                    return qsTr("Operator:\t%1°T, %2m, DAlt %3m").arg(heading).arg(_payload.targetDistanceFromGcs.toFixed(1)).arg(altitudeDelta)
+                }
+                font.pointSize: ScreenTools.smallFontPointSize
+                horizontalAlignment: Text.AlignLeft
+            }
         }
+    }
 
-        Component {
-            id: settingsDialogComponent
+    QGCPopupDialogFactory {
+        id: settingsDialogFactory
+        dialogComponent: settingsDialogComponent
+    }
 
-            QGCPopupDialog {
-                title: qsTr("Settings")
-                buttons: Dialog.Close
+    Component {
+        id: settingsDialogComponent
 
-                property bool _multipleMavlinkCameras: _cameraManager.cameras.count > 1
-                property bool _multipleMavlinkCameraStreams: _camera.streamLabels.length > 1
-                property bool _cameraStorageSupported: _camera.storageStatus !== MavlinkCameraControlInterface.STORAGE_NOT_SUPPORTED
-                property var _videoSettings: QGroundControl.settingsManager.videoSettings
+        QGCPopupDialog {
+            title: qsTr("Settings")
+            buttons: Dialog.Close
 
-                ColumnLayout {
-                    spacing: _margins
+            property bool _multipleMavlinkCameras: _cameraManager.cameras.count > 1
+            property bool _multipleMavlinkCameraStreams: _camera.streamLabels.length > 1
+            property bool _cameraStorageSupported: _camera.storageStatus !== MavlinkCameraControlInterface.STORAGE_NOT_SUPPORTED
+            property var _videoSettings: QGroundControl.settingsManager.videoSettings
 
-                    GridLayout {
-                        id: gridLayout
-                        flow: GridLayout.TopToBottom
-                        rows: dynamicRows + _camera.activeSettings.length
+            ColumnLayout {
+                spacing: _margins
 
-                        property int dynamicRows: 10
+                GridLayout {
+                    id: gridLayout
+                    flow: GridLayout.TopToBottom
+                    rows: dynamicRows + _camera.activeSettings.length
 
-                        // First column
-                        QGCLabel {
-                            text: qsTr("Camera")
-                            visible: _multipleMavlinkCameras
-                            onVisibleChanged: gridLayout.dynamicRows += visible ? 1 : -1
-                        }
+                    property int dynamicRows: 11
 
-                        QGCLabel {
-                            text: qsTr("Video Stream")
-                            visible: _multipleMavlinkCameraStreams
-                            onVisibleChanged: gridLayout.dynamicRows += visible ? 1 : -1
-                        }
+                    // First column
+                    QGCLabel {
+                        text: qsTr("Camera")
+                        visible: _multipleMavlinkCameras
+                        onVisibleChanged: gridLayout.dynamicRows += visible ? 1 : -1
+                    }
 
-                        QGCLabel {
-                            text: qsTr("Thermal View Mode")
-                            visible: _camera.thermalStreamInstance
-                            onVisibleChanged: gridLayout.dynamicRows += visible ? 1 : -1
-                        }
+                    QGCLabel {
+                        text: qsTr("Video Stream")
+                        visible: _multipleMavlinkCameraStreams
+                        onVisibleChanged: gridLayout.dynamicRows += visible ? 1 : -1
+                    }
 
-                        QGCLabel {
-                            text: qsTr("Blend Opacity")
-                            visible: _camera.thermalStreamInstance && _camera.thermalMode === MavlinkCameraControlInterface.THERMAL_BLEND
-                            onVisibleChanged: gridLayout.dynamicRows += visible ? 1 : -1
-                        }
+                    QGCLabel {
+                        text: qsTr("Thermal View Mode")
+                        visible: _camera.thermalStreamInstance
+                        onVisibleChanged: gridLayout.dynamicRows += visible ? 1 : -1
+                    }
 
-                        // Mavlink Camera Protocol active settings
-                        Repeater {
-                            model: _camera.activeSettings
+                    QGCLabel {
+                        text: qsTr("Blend Opacity")
+                        visible: _camera.thermalStreamInstance && _camera.thermalMode === MavlinkCameraControlInterface.THERMAL_BLEND
+                        onVisibleChanged: gridLayout.dynamicRows += visible ? 1 : -1
+                    }
 
-                            QGCLabel {
-                                text: _camera.getFact(modelData).shortDescription
-                            }
-                        }
-
-                        QGCLabel {
-                            text: qsTr("Photo Mode")
-                            visible: _camera.capturesPhotos
-                            onVisibleChanged: gridLayout.dynamicRows += visible ? 1 : -1
-                        }
+                    // Mavlink Camera Protocol active settings
+                    Repeater {
+                        model: _camera.activeSettings
 
                         QGCLabel {
-                            text: qsTr("Photo Interval (seconds)")
-                            visible: _camera.capturesPhotos && _camera.photoCaptureMode === MavlinkCameraControlInterface.PHOTO_CAPTURE_TIMELAPSE
-                            onVisibleChanged: gridLayout.dynamicRows += visible ? 1 : -1
+                            text: _camera.getFact(modelData).shortDescription
                         }
+                    }
 
-                        QGCLabel {
-                            text: qsTr("Video Grid Lines")
-                            visible: _camera.hasVideoStream
-                            onVisibleChanged: gridLayout.dynamicRows += visible ? 1 : -1
-                        }
+                    QGCLabel {
+                        text: qsTr("Photo Mode")
+                        visible: _camera.capturesPhotos
+                        onVisibleChanged: gridLayout.dynamicRows += visible ? 1 : -1
+                    }
 
-                        QGCLabel {
-                            text: qsTr("Video Screen Fit")
-                            visible: _camera.hasVideoStream
-                            onVisibleChanged: gridLayout.dynamicRows += visible ? 1 : -1
-                        }
+                    QGCLabel {
+                        text: qsTr("Photo Interval (seconds)")
+                        visible: _camera.capturesPhotos && _camera.photoCaptureMode === MavlinkCameraControlInterface.PHOTO_CAPTURE_TIMELAPSE
+                        onVisibleChanged: gridLayout.dynamicRows += visible ? 1 : -1
+                    }
 
-                        QGCLabel {
-                            text: qsTr("Reset Camera Defaults")
-                            onVisibleChanged: gridLayout.dynamicRows += visible ? 1 : -1
-                        }
+                    QGCLabel {
+                        text: qsTr("Video Grid Lines")
+                        visible: _camera.hasVideoStream
+                        onVisibleChanged: gridLayout.dynamicRows += visible ? 1 : -1
+                    }
 
-                        QGCLabel {
-                            text: qsTr("Storage")
-                            visible: _cameraStorageSupported
-                            onVisibleChanged: gridLayout.dynamicRows += visible ? 1 : -1
-                        }
+                    QGCLabel {
+                        text: qsTr("Video Crosshair")
+                        visible: _camera.hasVideoStream
+                        onVisibleChanged: gridLayout.dynamicRows += visible ? 1 : -1
+                    }
 
-                        // Second column
-                        QGCComboBox {
+                    QGCLabel {
+                        text: qsTr("Video Screen Fit")
+                        visible: _camera.hasVideoStream
+                        onVisibleChanged: gridLayout.dynamicRows += visible ? 1 : -1
+                    }
+
+                    QGCLabel {
+                        text: qsTr("Reset Camera Defaults")
+                        onVisibleChanged: gridLayout.dynamicRows += visible ? 1 : -1
+                    }
+
+                    QGCLabel {
+                        text: qsTr("Storage")
+                        visible: _cameraStorageSupported
+                        onVisibleChanged: gridLayout.dynamicRows += visible ? 1 : -1
+                    }
+
+                    // Second column
+                    QGCComboBox {
+                        Layout.fillWidth: true
+                        sizeToContents: true
+                        model: _cameraManager.cameraLabels
+                        currentIndex: _cameraManager.currentCamera
+                        visible: _multipleMavlinkCameras
+                        onActivated: (index) => { _cameraManager.currentCamera = index }
+                    }
+
+                    QGCComboBox {
+                        Layout.fillWidth: true
+                        sizeToContents: true
+                        model: _camera.streamLabels
+                        currentIndex: _camera.currentStream
+                        visible: _multipleMavlinkCameraStreams
+                        onActivated: (index) => { _camera.currentStream = index }
+                    }
+
+                    QGCComboBox {
+                        Layout.fillWidth: true
+                        sizeToContents: true
+                        model: [ qsTr("Off"), qsTr("Blend"), qsTr("Full"), qsTr("Picture In Picture") ]
+                        currentIndex: _camera.thermalMode
+                        visible: _camera.thermalStreamInstance
+                        onActivated: (index) => { _camera.thermalMode = index }
+                    }
+
+                    QGCSlider {
+                        Layout.fillWidth: true
+                        to: 100
+                        from: 0
+                        value: _camera.thermalOpacity
+                        live: true
+                        visible: _camera.thermalStreamInstance && _camera.thermalMode === MavlinkCameraControlInterface.THERMAL_BLEND
+                        onValueChanged: _camera.thermalOpacity = value
+                    }
+
+                    // Mavlink Camera Protocol active settings
+                    Repeater {
+                        model: _camera.activeSettings
+
+                        RowLayout {
                             Layout.fillWidth: true
-                            sizeToContents: true
-                            model: _cameraManager.cameraLabels
-                            currentIndex: _cameraManager.currentCamera
-                            visible: _multipleMavlinkCameras
-                            onActivated: (index) => { _cameraManager.currentCamera = index }
-                        }
+                            spacing: ScreenTools.defaultFontPixelWidth
 
-                        QGCComboBox {
-                            Layout.fillWidth: true
-                            sizeToContents: true
-                            model: _camera.streamLabels
-                            currentIndex: _camera.currentStream
-                            visible: _multipleMavlinkCameraStreams
-                            onActivated: (index) => { _camera.currentStream = index }
-                        }
+                            property var _fact: _camera.getFact(modelData)
+                            property bool _isBool: _fact.typeIsBool
+                            property bool _isCombo: !_isBool && _fact.enumStrings.length > 0
+                            property bool _isSlider: _fact && !isNaN(_fact.increment)
+                            property bool _isEdit: !_isBool && !_isSlider && _fact.enumStrings.length < 1
+                            property bool _isReadOnly: _fact && _fact.readOnly
 
-                        QGCComboBox {
-                            Layout.fillWidth: true
-                            sizeToContents: true
-                            model: [ qsTr("Off"), qsTr("Blend"), qsTr("Full"), qsTr("Picture In Picture") ]
-                            currentIndex: _camera.thermalMode
-                            visible: _camera.thermalStreamInstance
-                            onActivated: (index) => { _camera.thermalMode = index }
-                        }
-
-                        QGCSlider {
-                            Layout.fillWidth: true
-                            to: 100
-                            from: 0
-                            value: _camera.thermalOpacity
-                            live: true
-                            visible: _camera.thermalStreamInstance && _camera.thermalMode === MavlinkCameraControlInterface.THERMAL_BLEND
-                            onValueChanged: _camera.thermalOpacity = value
-                        }
-
-                        // Mavlink Camera Protocol active settings
-                        Repeater {
-                            model: _camera.activeSettings
-
-                            RowLayout {
+                            FactComboBox {
                                 Layout.fillWidth: true
-                                spacing: ScreenTools.defaultFontPixelWidth
+                                sizeToContents: true
+                                fact: parent._fact
+                                indexModel: false
+                                visible: parent._isCombo
+                                enabled: !parent._isReadOnly
+                            }
+                            FactTextField {
+                                Layout.fillWidth: true
+                                fact: parent._fact
+                                visible: parent._isEdit
+                                enabled: !parent._isReadOnly
+                            }
+                            QGCSlider {
+                                Layout.fillWidth: true
+                                to: parent._fact.max
+                                from: parent._fact.min
+                                stepSize: parent._fact.increment
+                                visible: parent._isSlider
+                                enabled: !parent._isReadOnly
+                                live: false
+                                property bool initialized: false
 
-                                property var _fact: _camera.getFact(modelData)
-                                property bool _isBool: _fact.typeIsBool
-                                property bool _isCombo: !_isBool && _fact.enumStrings.length > 0
-                                property bool _isSlider: _fact && !isNaN(_fact.increment)
-                                property bool _isEdit: !_isBool && !_isSlider && _fact.enumStrings.length < 1
-                                property bool _isReadOnly: _fact && _fact.readOnly
-
-                                FactComboBox {
-                                    Layout.fillWidth: true
-                                    sizeToContents: true
-                                    fact: parent._fact
-                                    indexModel: false
-                                    visible: parent._isCombo
-                                    enabled: !parent._isReadOnly
-                                }
-                                FactTextField {
-                                    Layout.fillWidth: true
-                                    fact: parent._fact
-                                    visible: parent._isEdit
-                                    enabled: !parent._isReadOnly
-                                }
-                                QGCSlider {
-                                    Layout.fillWidth: true
-                                    to: parent._fact.max
-                                    from: parent._fact.min
-                                    stepSize: parent._fact.increment
-                                    visible: parent._isSlider
-                                    enabled: !parent._isReadOnly
-                                    live: false
-                                    property bool initialized: false
-
-                                    onValueChanged: {
-                                        if (!initialized) {
-                                            return
-                                        }
-                                        parent._fact.value = value
+                                onValueChanged: {
+                                    if (!initialized) {
+                                        return
                                     }
-
-                                    Component.onCompleted: {
-                                        value = parent._fact.value
-                                        initialized = true
-                                    }
+                                    parent._fact.value = value
                                 }
-                                QGCCheckBoxSlider {
-                                    checked: parent._fact ? parent._fact.value : false
-                                    visible: parent._isBool
-                                    enabled: !parent._isReadOnly
-                                    onClicked: parent._fact.value = checked ? 1 : 0
+
+                                Component.onCompleted: {
+                                    value = parent._fact.value
+                                    initialized = true
+                                }
+                            }
+                            QGCCheckBoxSlider {
+                                checked: parent._fact ? parent._fact.value : false
+                                visible: parent._isBool
+                                enabled: !parent._isReadOnly
+                                onClicked: parent._fact.value = checked ? 1 : 0
+                            }
+                        }
+                    }
+
+                    QGCComboBox {
+                        Layout.fillWidth: true
+                        sizeToContents: true
+                        model: [ qsTr("Single"), qsTr("Time Lapse") ]
+                        currentIndex: _camera.photoCaptureMode
+                        visible: _camera.capturesPhotos
+                        onActivated: (index) => { _camera.photoCaptureMode = index }
+                    }
+
+                    QGCSlider {
+                        Layout.fillWidth: true
+                        to: 60
+                        from: 1
+                        stepSize: 1
+                        value: _camera.photoLapse
+                        displayValue: true
+                        live: true
+                        visible: _camera.capturesPhotos && _camera.photoCaptureMode === MavlinkCameraControlInterface.PHOTO_CAPTURE_TIMELAPSE
+                        onValueChanged: _camera.photoLapse = value
+                    }
+
+                    QGCCheckBoxSlider {
+                        checked: _videoSettings.gridLines.rawValue
+                        visible: _camera.hasVideoStream
+                        onClicked: _videoSettings.gridLines.rawValue = checked ? 1 : 0
+                    }
+
+                    QGCCheckBoxSlider {
+                        checked: _videoSettings.crosshair.rawValue
+                        visible: _camera.hasVideoStream
+                        onClicked: _videoSettings.crosshair.rawValue = checked ? 1 : 0
+                    }
+
+                    FactComboBox {
+                        Layout.fillWidth: true
+                        sizeToContents: true
+                        fact: _videoSettings.videoFit
+                        indexModel: false
+                        visible: _camera.hasVideoStream
+                    }
+
+                    QGCButton {
+                        Layout.fillWidth: true
+                        text: qsTr("Reset")
+                        onClicked: resetPrompt.open()
+                        MessageDialog {
+                            id: resetPrompt
+                            title: qsTr("Reset Camera to Factory Settings")
+                            text: qsTr("Confirm resetting all settings?")
+                            buttons: MessageDialog.Yes | MessageDialog.No
+
+                            onButtonClicked: function (button, role) {
+                                switch (button) {
+                                case MessageDialog.Yes:
+                                    _camera.resetSettings()
+                                    resetPrompt.close()
+                                    break;
+                                case MessageDialog.No:
+                                    resetPrompt.close()
+                                    break;
                                 }
                             }
                         }
+                    }
 
-                        QGCComboBox {
-                            Layout.fillWidth: true
-                            sizeToContents: true
-                            model: [ qsTr("Single"), qsTr("Time Lapse") ]
-                            currentIndex: _camera.photoCaptureMode
-                            visible: _camera.capturesPhotos
-                            onActivated: (index) => { _camera.photoCaptureMode = index }
-                        }
+                    QGCButton {
+                        Layout.fillWidth: true
+                        text: qsTr("Format")
+                        visible: _cameraStorageSupported
+                        onClicked: formatPrompt.open()
+                        MessageDialog {
+                            id: formatPrompt
+                            title: qsTr("Format Camera Storage")
+                            text: qsTr("Confirm erasing all files?")
+                            buttons: MessageDialog.Yes | MessageDialog.No
 
-                        QGCSlider {
-                            Layout.fillWidth: true
-                            to: 60
-                            from: 1
-                            stepSize: 1
-                            value: _camera.photoLapse
-                            displayValue: true
-                            live: true
-                            visible: _camera.capturesPhotos && _camera.photoCaptureMode === MavlinkCameraControlInterface.PHOTO_CAPTURE_TIMELAPSE
-                            onValueChanged: _camera.photoLapse = value
-                        }
-
-                        QGCCheckBoxSlider {
-                            checked: _videoSettings.gridLines.rawValue
-                            visible: _camera.hasVideoStream
-                            onClicked: _videoSettings.gridLines.rawValue = checked ? 1 : 0
-                        }
-
-                        FactComboBox {
-                            Layout.fillWidth: true
-                            sizeToContents: true
-                            fact: _videoSettings.videoFit
-                            indexModel: false
-                            visible: _camera.hasVideoStream
-                        }
-
-                        QGCButton {
-                            Layout.fillWidth: true
-                            text: qsTr("Reset")
-                            onClicked: resetPrompt.open()
-                            MessageDialog {
-                                id: resetPrompt
-                                title: qsTr("Reset Camera to Factory Settings")
-                                text: qsTr("Confirm resetting all settings?")
-                                buttons: MessageDialog.Yes | MessageDialog.No
-
-                                onButtonClicked: function (button, role) {
-                                    switch (button) {
-                                    case MessageDialog.Yes:
-                                        _camera.resetSettings()
-                                        resetPrompt.close()
-                                        break;
-                                    case MessageDialog.No:
-                                        resetPrompt.close()
-                                        break;
-                                    }
-                                }
-                            }
-                        }
-
-                        QGCButton {
-                            Layout.fillWidth: true
-                            text: qsTr("Format")
-                            visible: _cameraStorageSupported
-                            onClicked: formatPrompt.open()
-                            MessageDialog {
-                                id: formatPrompt
-                                title: qsTr("Format Camera Storage")
-                                text: qsTr("Confirm erasing all files?")
-                                buttons: MessageDialog.Yes | MessageDialog.No
-
-                                onButtonClicked: function (button, role) {
-                                    switch (button) {
-                                    case MessageDialog.Yes:
-                                        _camera.formatCard()
-                                        formatPrompt.close()
-                                        break;
-                                    case MessageDialog.No:
-                                        formatPrompt.close()
-                                        break;
-                                    }
+                            onButtonClicked: function (button, role) {
+                                switch (button) {
+                                case MessageDialog.Yes:
+                                    _camera.formatCard()
+                                    formatPrompt.close()
+                                    break;
+                                case MessageDialog.No:
+                                    formatPrompt.close()
+                                    break;
                                 }
                             }
                         }

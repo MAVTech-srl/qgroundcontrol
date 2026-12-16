@@ -8,6 +8,7 @@ Item {
 
     property Item pipView
     property Item pipState: videoPipState
+    property var _payload: globals.activeVehicle ? globals.activeVehicle.payloadManager.activePayload : null
 
     PipState {
         id:         videoPipState
@@ -71,13 +72,16 @@ Item {
     OnScreenGimbalController {
         id:                      onScreenGimbalController
         anchors.fill:            parent
-        cameraTrackingEnabled:   !!(videoStreaming._camera && videoStreaming._camera.trackingEnabled)
+        cameraTrackingEnabled:   !!(_payload && _payload.supportsTracking
+                                    ? _payload.trackingEnabled
+                                    : videoStreaming._camera && videoStreaming._camera.trackingEnabled)
     }
 
     OnScreenCameraTrackingController {
         id:                      cameraTrackingController
         anchors.fill:            parent
         camera:                  videoStreaming._camera
+        payload:                 _payload
         videoWidth:              videoStreaming.getWidth()
         videoHeight:             videoStreaming.getHeight()
     }

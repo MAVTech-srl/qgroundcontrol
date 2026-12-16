@@ -34,13 +34,20 @@ ColumnLayout {
             let buttonActions = joystick.buttonActions
             for (let i = 0; i < joystick.buttonCount; i++) {
                 if (buttonActions[i] !== joystick.buttonActionNone) {
-                    assignedButtonModel.append( { "buttonIndex": i, "buttonAction": buttonActions[i], "repeat": joystick.getButtonRepeat(i) } )
+                    assignedButtonModel.append({ "buttonIndex": i, "buttonAction": buttonActions[i],
+                                                 "repeat": joystick.getButtonRepeat(i) })
                 }
             }
         }
 
         Component.onCompleted: _rebuildAssignedButtonModel()
-        Connections { target: joystick; function onButtonActionsChanged() { buttonAssignmentRow._rebuildAssignedButtonModel() } }
+        Connections {
+            target: joystick
+            function onButtonActionsChanged() {
+                buttonAssignmentRow._rebuildAssignedButtonModel()
+                buttonActionCombo._findCurrentButtonAction()
+            }
+        }
 
         ListModel {
             id: assignedButtonModel
@@ -69,13 +76,19 @@ ColumnLayout {
             }
 
             Component.onCompleted: _findCurrentButtonAction()
-            Connections { target: buttonAssignmentRow; function onSelectedButtonIndexChanged() { buttonActionCombo._findCurrentButtonAction() } }
+            Connections {
+                target: buttonAssignmentRow
+                function onSelectedButtonIndexChanged() {
+                    buttonActionCombo._findCurrentButtonAction()
+                }
+            }
         }
 
         QGCCheckBox {
             text: qsTr("Repeat")
             checked: joystick.getButtonRepeat(buttonAssignmentRow.selectedButtonIndex)
-            enabled: buttonActionCombo.currentIndex === -1 ? false : (joystick.assignableActions.get(buttonActionCombo.currentIndex) ? joystick.assignableActions.get(buttonActionCombo.currentIndex).canRepeat : false)
+            enabled: buttonActionCombo.currentIndex !== -1 &&
+                     Boolean(joystick.assignableActions.get(buttonActionCombo.currentIndex)?.canRepeat)
 
             onClicked: {
                 joystick.setButtonRepeat(buttonAssignmentRow.selectedButtonIndex, checked)

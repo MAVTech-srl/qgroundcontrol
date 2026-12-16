@@ -8,14 +8,13 @@
  ****************************************************************************/
 
 
+pragma ComponentBehavior: Bound
+
 import QtQuick
-import QtQuick.Controls
-import QtQuick.Dialogs
 import QtQuick.Layouts
 
 import QGroundControl
 import QGroundControl.Controls
-import QGroundControl.FactControls
 
 /// Generic version of Channel Monitor which should work with both RC Transmitters and Joysticks
 /// Used to display raw channel values
@@ -25,6 +24,7 @@ GridLayout {
     required property int channelValueMax
 
     property bool twoColumn: false
+    property list<int> channelValues
 
     /// Should be called by consumers whenever a raw channel value changes
     function rawChannelValueChanged(channel, channelValue) {
@@ -49,16 +49,18 @@ GridLayout {
 
     Repeater {
         id: channelMonitorRepeater
-        model: channelCount
+        model: control.channelCount
 
         RowLayout {
+            id: channelRow
+            required property int index
             Layout.fillWidth: true
             spacing: ScreenTools.defaultFontPixelWidth / 2
 
             property var _channelValueDisplayLoader: channelValueDisplayLoader
 
             QGCLabel {
-                text: index + 1
+                text: channelRow.index + 1
             }
 
             Loader {
@@ -68,6 +70,11 @@ GridLayout {
                     mode: RemoteControlChannelValueDisplay.RawValue
                     channelValueMin: control.channelValueMin
                     channelValueMax: control.channelValueMax
+                    channelValue: {
+                        const raw = control.channelValues[channelRow.index]
+                        return raw === undefined ? (channelValueMin + channelValueMax) / 2
+                                                 : Math.min(Math.max(raw, channelValueMin), channelValueMax)
+                    }
                 }
             }
         }

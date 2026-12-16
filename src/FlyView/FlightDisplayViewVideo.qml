@@ -16,6 +16,7 @@ Item {
                                             ? cameraLoader.item.implicitWidth / cameraLoader.item.implicitHeight
                                             : QGroundControl.videoManager.aspectRatio
     property bool   _showGrid:          QGroundControl.settingsManager.videoSettings.gridLines.rawValue
+    property bool   _showCrosshair:     QGroundControl.settingsManager.videoSettings.crosshair.rawValue
     property var    _dynamicCameras:    globals.activeVehicle ? globals.activeVehicle.cameraManager : null
     property bool   _connected:         globals.activeVehicle ? !globals.activeVehicle.communicationLost : false
     property int    _curCameraIndex:    _dynamicCameras ? _dynamicCameras.currentCamera : 0
@@ -157,6 +158,48 @@ Item {
                     width:  parent.width
                     height: 1
                     y:      parent.height * 0.66
+                }
+            }
+
+            // crosshair
+            Item {
+                id:             crosshair
+                anchors.centerIn: parent
+                width:          Math.min(parent.width, parent.height) * 0.2
+                height:         width
+                visible:        _showCrosshair
+
+                readonly property real gap: ScreenTools.defaultFontPixelHeight
+                readonly property real thickness: 1
+                readonly property color lineColor: Qt.rgba(1, 1, 1, 0.5)
+
+                Rectangle {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    anchors.top: parent.top
+                    color: crosshair.lineColor
+                    width: crosshair.thickness
+                    height: (parent.height - crosshair.gap) / 2
+                }
+                Rectangle {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    anchors.bottom: parent.bottom
+                    color: crosshair.lineColor
+                    width: crosshair.thickness
+                    height: (parent.height - crosshair.gap) / 2
+                }
+                Rectangle {
+                    anchors.verticalCenter: parent.verticalCenter
+                    anchors.left: parent.left
+                    color: crosshair.lineColor
+                    width: (parent.width - crosshair.gap) / 2
+                    height: crosshair.thickness
+                }
+                Rectangle {
+                    anchors.verticalCenter: parent.verticalCenter
+                    anchors.right: parent.right
+                    color: crosshair.lineColor
+                    width: (parent.width - crosshair.gap) / 2
+                    height: crosshair.thickness
                 }
             }
         }

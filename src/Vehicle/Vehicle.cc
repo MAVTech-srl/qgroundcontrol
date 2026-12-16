@@ -45,6 +45,7 @@
 #include "MultiVehicleManager.h"
 #include "ParameterManager.h"
 #include "PlanMasterController.h"
+#include "PayloadManager.h"
 #include "PositionManager.h"
 #include "AppMessages.h"
 #include "QGCMath.h"
@@ -383,6 +384,7 @@ void Vehicle::_commonInit(LinkInterface* link)
     _vehicleSupports = new VehicleSupports(this);
 
     _createCameraManager();
+    _payloadManager = new PayloadManager(this);
 }
 
 Vehicle::~Vehicle()

@@ -40,6 +40,7 @@ qt_add_qml_module(VehicleSetupModule
         JoystickComponentButtonMonitor.qml
         JoystickComponentSettings.qml
         OpticalFlowSensor.qml
+        RadioJoystickSetup.qml
         RemoteControlCalibration.qml
         RemoteControlChannelMonitor.qml
         RemoteControlChannelValueDisplay.qml
